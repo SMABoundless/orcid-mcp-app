@@ -1,0 +1,136 @@
+export const SERVER_NAME = "orcid-mcp-app";
+export const SERVER_VERSION = "0.1.0";
+
+/** ORCID's Public API. It answers without credentials; with them it allows more reads a day. */
+export const API_URL = "https://pub.orcid.org/v3.0";
+
+/** Where registered clients exchange their ID and secret for a token */
+export const TOKEN_URL = "https://orcid.org/oauth/token";
+
+/** Where a record is read by a person */
+export const ORCID_ORG = "https://orcid.org";
+
+/** How long one request may take. A record with thousands of works is several megabytes. */
+export const REQUEST_TIMEOUT_MS = 60_000;
+
+// ORCID's limits (its FAQ "What are the API limits?", read December 2026):
+// 12 requests a second with a burst of 40, for everyone; 25,000 reads a day for
+// each IP address without credentials, 100,000 a day for each registered
+// client. Going over the burst gets a 503. The app sends one request at a
+// time, this far apart, so it stays well inside the per-second limit.
+export const REQUEST_GAP_MS = 100;
+
+export const DEFAULT_ROWS = 25;
+/** Most researchers or works one page holds. ORCID allows 1,000 search rows; a view of more than 100 cards is no use. */
+export const MAX_ROWS = 100;
+/** ORCID's Public API pages a search only this far */
+export const MAX_OFFSET = 10_000;
+
+/** Full work records are fetched this many to a request (ORCID's limit) */
+export const WORK_BATCH = 100;
+
+/** Records kept in memory, so listing a person's works after reading their profile does not fetch the record again */
+export const RECORD_CACHE_SIZE = 8;
+export const RECORD_CACHE_MS = 10 * 60 * 1000;
+/** Full work records kept in memory, so exports and paging do not fetch them again */
+export const SEEN_MAX_WORKS = 3000;
+
+/** Most works one export holds when they are named by put-code. The views' selection limit is the same number. */
+export const EXPORT_MAX_WORKS = 200;
+/** A file with more records than this is left out of the text reply unless asked for */
+export const INLINE_FILE_MAX_RECORDS = 100;
+
+/** An abstract in a list reply is cut to this many characters; exports carry all of it */
+export const LIST_ABSTRACT_CHARS = 600;
+/** Contributors named for each work in a list reply; the view and exports get them all */
+export const LIST_CONTRIBUTORS = 5;
+
+/** ORCID's affiliation sections, in the order a profile shows them */
+export const AFFILIATION_KINDS = [
+  "employment", "education", "qualification", "invited-position", "distinction", "membership", "service",
+] as const;
+
+export const AFFILIATION_LABELS: Record<(typeof AFFILIATION_KINDS)[number], string> = {
+  employment: "Employment",
+  education: "Education",
+  qualification: "Qualifications",
+  "invited-position": "Invited positions",
+  distinction: "Distinctions",
+  membership: "Memberships",
+  service: "Service",
+};
+
+/** What ORCID's work types are called. A type not listed here is shown with its hyphens as spaces. */
+export const WORK_TYPE_LABELS: Record<string, string> = {
+  "journal-article": "Journal article",
+  "book": "Book",
+  "book-chapter": "Book chapter",
+  "book-review": "Book review",
+  "edited-book": "Edited book",
+  "conference-paper": "Conference paper",
+  "conference-abstract": "Conference abstract",
+  "conference-poster": "Conference poster",
+  "conference-presentation": "Conference presentation",
+  "conference-proceedings": "Conference proceedings",
+  "conference-output": "Conference output",
+  "dissertation-thesis": "Dissertation or thesis",
+  "dissertation": "Dissertation or thesis",
+  "preprint": "Preprint",
+  "working-paper": "Working paper",
+  "report": "Report",
+  "review": "Review",
+  "data-set": "Dataset",
+  "software": "Software",
+  "data-management-plan": "Data management plan",
+  "magazine-article": "Magazine article",
+  "newspaper-article": "Newspaper article",
+  "newsletter-article": "Newsletter article",
+  "encyclopedia-entry": "Encyclopedia entry",
+  "dictionary-entry": "Dictionary entry",
+  "online-resource": "Online resource",
+  "website": "Website",
+  "blog-post": "Blog post",
+  "lecture-speech": "Lecture or speech",
+  "public-speech": "Public speech",
+  "patent": "Patent",
+  "translation": "Translation",
+  "supervised-student-publication": "Supervised student publication",
+  "standards-and-policy": "Standard or policy",
+  "technical-standard": "Technical standard",
+  "research-tool": "Research tool",
+  "research-technique": "Research technique",
+  "annotation": "Annotation",
+  "physical-object": "Physical object",
+  "other": "Other",
+};
+
+/** What ORCID's funding types are called */
+export const FUNDING_TYPE_LABELS: Record<string, string> = {
+  grant: "Grant",
+  contract: "Contract",
+  award: "Award",
+  "salary-award": "Salary award",
+};
+
+/** What the kinds of identifier on a work are called. One not listed is shown as ORCID names it. */
+export const ID_LABELS: Record<string, string> = {
+  doi: "DOI",
+  pmid: "PubMed",
+  pmc: "PubMed Central",
+  isbn: "ISBN",
+  issn: "ISSN",
+  arxiv: "arXiv",
+  eid: "Scopus",
+  wosuid: "Web of Science",
+  handle: "Handle",
+  uri: "Link",
+  urn: "URN",
+  ssrn: "SSRN",
+  osti: "OSTI",
+  bibcode: "Bibcode",
+  "source-work-id": "Source's ID",
+  "other-id": "Other ID",
+};
+
+export const SEARCH_TYPES = ["name", "affiliation", "keyword", "doi", "advanced"] as const;
+export const WORK_SORTS = ["newest", "oldest", "title", "type"] as const;

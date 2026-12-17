@@ -1,0 +1,206 @@
+# ORCID MCP App
+
+An MCP server for [ORCID](https://orcid.org/), the registry that gives each researcher a persistent identifier and a record they control, with interactive views for hosts that support [MCP Apps](https://modelcontextprotocol.io).
+
+This is an unofficial app. It is not affiliated with or endorsed by ORCID. It reads ORCID's Public API, which serves what people have chosen to make public.
+
+## What ORCID is good for, and what it is not
+
+- **Telling people apart.** An ORCID iD is the same whatever the spelling of a name, and a record lists the organisations a person has belonged to, so namesakes can be separated.
+- **A career, with dates.** Employment, education, qualifications, invited positions, distinctions, memberships and service, each with organisation, role and dates, and who added the entry: the person, or the organisation itself.
+- **Links to other identifiers**: Scopus Author ID, ResearcherID, ISNI and others, and the person's own links.
+- **Works, funding and peer reviews** as the person, or a service acting for them (Crossref, DataCite, Scopus, their university), added them.
+
+A record shows only what its owner added and made public. Many hold a name and nothing else. Lists of works miss items and sometimes repeat one. Nothing in ORCID counts citations. An empty section means "not shown", never "none".
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `orcid_search` | Find researchers by name, organisation, keyword or DOI, or with ORCID's own search syntax. An `affiliation` narrows any search to one organisation, by name or ROR ID |
+| `orcid_read_record` | A researcher's profile: names, biography, keywords, other identifiers, links, and each section of affiliations with dates; counts of works, funding and peer reviews |
+| `orcid_read_works` | A researcher's works, with contributors and abstracts where the record has them; filter by year and type, sort by date, title or type, page through them |
+| `orcid_read_funding` | The grants, contracts and awards on a record, with funder, dates and grant numbers |
+| `orcid_export_ris` | Export works as RIS: the list last shown, works named by put-code, or a whole record |
+| `orcid_export_bibtex` | The same as BibTeX, with keys that do not clash with ones you already use |
+
+Five of the six have the names of the tools in the Python [orcid-mcp-server](https://github.com/SMABoundless/orcid-mcp-server), so prompts written for it keep working. `orcid_read_funding` is new.
+
+### What changed from the Python server
+
+- **No credentials needed.** ORCID's Public API answers without them. A client ID and secret are optional and only raise the daily allowance.
+- **A name search finds the person.** ORCID's search applies a field to one word only, so the Python server's query for "Laurel Haak" matched 1,166 people; grouped, it matches one. Names are matched in any order, across the registered name, the name the person publishes under, and their other names.
+- **An organisation is a phrase, or a ROR ID.** "Northwestern University" unquoted matches every record containing "university" (8.7 million); as a phrase, 19,697. A ROR ID is exact.
+- **An iD is checked before ORCID is asked.** Its last character is a checksum, so a mistyped iD is reported as mistyped. An orcid.org address, or an iD without hyphens, is accepted.
+- **Works come with contributors, abstracts, and paging.** Each page of works is read in full in one further request. Where a record names no contributors, the authors are taken from the citation the record carries, when it has one.
+- **Exports stand on their own.** Works can be named by put-code or a whole record exported, without listing them first. Files carry authors, volume, issue and pages where the record has them, and BibTeX keys are unique (`Haak2012Orcid`, not `orcid2012` for every work of that year).
+- **A retired duplicate iD is followed** to the record ORCID points to, and the reply says so.
+
+## The views
+
+| View | Shown for | What you can do in it |
+|---|---|---|
+| Researchers | `orcid_search` | Read each person's names and organisations, copy an iD, open a person's profile or works under their card, page, see the query that was sent to ORCID |
+| Researcher | `orcid_read_record` | Read the profile; press the count of works or funding to open the list in place; copy the iD and other identifiers |
+| Works | `orcid_read_works` | Show one type, re-sort, page, open abstracts, follow DOI and library links, tick works across pages and export them as RIS or BibTeX |
+| Funding | `orcid_read_funding` | Read each item's funder, dates and grant number, and follow the link to the funder's page for it |
+| Export | the two export tools | Download the file or copy its text |
+
+Views arrive folded to one labelled line, so a conversation with many results stays readable; press a line to open it. Nothing is fetched in the background: a view asks ORCID for more only when you press something.
+
+## Requirements
+
+- Node.js 22 or later
+- Nothing else. ORCID credentials are optional; see [Credentials and limits](#credentials-and-limits).
+
+## Install
+
+```bash
+git clone https://github.com/SMABoundless/orcid-mcp-app.git
+cd orcid-mcp-app
+npm install
+npm run build
+```
+
+## Use with Claude Desktop
+
+Add this to `claude_desktop_config.json` (on macOS: `~/Library/Application Support/Claude/`), then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "orcid": {
+      "command": "node",
+      "args": ["/absolute/path/to/orcid-mcp-app/dist/server/index.js"]
+    }
+  }
+}
+```
+
+If the Python orcid-mcp-server is also configured, replace it with this one: the tool names are the same. Its `ORCID_CLIENT_ID` and `ORCID_CLIENT_SECRET` can stay in `env`, or go.
+
+## Use with Claude Code
+
+```bash
+claude mcp add orcid -- node /absolute/path/to/orcid-mcp-app/dist/server/index.js
+```
+
+## Configuration
+
+Every setting is optional.
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `ORCID_CLIENT_ID`, `ORCID_CLIENT_SECRET` | A public API client's credentials, for a larger daily allowance. Both or neither | none |
+| `VIEWS_START` | Whether views arrive `folded` or `open` | `folded` |
+| `FULL_TEXT_LINKS` | Where "Full text" links go: `libkey`, `resolver` or `off` | `libkey`, or `resolver` when `LINK_RESOLVER_URL` is set |
+| `LIBKEY_LIBRARY_ID` | Your library's LibKey number, to skip LibKey's "choose your library" step | none |
+| `LINK_RESOLVER_URL` | Your library's link resolver or proxy; see [Full-text links](#full-text-links) | none |
+| `FULL_TEXT_LINK_NAME` | What the link's destination is called, e.g. `Example University Library` | `LibKey`, or `library link resolver` |
+| `TRANSPORT` | `stdio`, or `http` | `stdio` |
+| `PORT` | Port for the HTTP transport | `3000` |
+| `HOST` | Address the HTTP transport listens on | `127.0.0.1` |
+| `MCP_AUTH_TOKEN` | Secret for the HTTP transport, presented as `Authorization: Bearer <secret>` or `/mcp?key=<secret>` | none |
+
+### Credentials and limits
+
+ORCID's limits, from its FAQ in December 2026:
+
+| | Without credentials | With credentials |
+|---|---|---|
+| Reads a day | 25,000 for each IP address | 100,000 for each client |
+| Requests a second | 12, with bursts of 40 | the same |
+| Search results reachable | the first 10,000 | the same |
+
+Credentials change the daily allowance and nothing else: the same public data comes back either way. To get them, sign in at orcid.org, open Developer tools, and register a public API client; it is free.
+
+When both are set, the server exchanges them once for a read-only token and sends it with each request. If ORCID refuses them, the server says so once in its log and carries on without. Requests go one at a time, a tenth of a second apart, so the per-second limit cannot be passed however many tools are called together. A reply that says ORCID is busy, or a dropped connection, is tried again up to three times.
+
+The HTTP transport (`POST /mcp`, `GET /health`) listens on `127.0.0.1` unless `HOST` says otherwise, sends no CORS headers, and refuses to start on an address other computers can reach unless `MCP_AUTH_TOKEN` is set. Everyone who uses one HTTP server shares its memory of the last list shown, so "export those" exports whichever list was shown last.
+
+### Full-text links
+
+A work with a DOI gets a "Full text" link that sends the reader to a copy through a library: with LibKey, by its DOI; or with a link resolver. Four settings, all optional, decide where it goes.
+
+| You want | Set | A work's link becomes |
+|---|---|---|
+| LibKey, each reader choosing their own library (the default) | nothing | `https://libkey.io/10.1087/20120404` |
+| LibKey for one library | `LIBKEY_LIBRARY_ID=603` | `https://libkey.io/libraries/603/10.1087/20120404` |
+| Your library's link resolver | `LINK_RESOLVER_URL=https://resolver.example.edu/openurl` | that address with an OpenURL request for the work added |
+| Your library's proxy, or any other address | `LINK_RESOLVER_URL=https://ezproxy.example.edu/login?url=https://doi.org/{doi}` | the address with the work's details filled in |
+| No library link | `FULL_TEXT_LINKS=off` | none; the DOI remains |
+
+- **LibKey** is a service libraries subscribe to. With no library number, a reader picks their library the first time and LibKey remembers it in their browser. Your library's number is the one after `/libraries/` in the LibKey or BrowZine addresses your library uses.
+- **A link resolver** (Alma or Primo, SFX, 360 Link, EBSCO Full Text Finder and others) takes an [OpenURL](https://en.wikipedia.org/wiki/OpenURL). Give its base address with no placeholders, and the app adds what it knows of the work.
+- **A template** is an address with placeholders in braces: `{doi}`, `{doi_url}`, `{title}`, `{journal}`, `{year}`, `{author}`, `{volume}`, `{issue}`, `{page}`, `{issn}` and `{isbn}`. A work that lacks something the template asks for gets no link.
+
+A setting the app cannot use is ignored, and the server says so in its log when it starts. RIS and BibTeX files carry the DOI, not the library link.
+
+### Searching
+
+`search_type` says how the query is read:
+
+| search_type | The query is | Sent to ORCID as |
+|---|---|---|
+| `name` (default) | A person's name, in any order. An ORCID iD here finds that record | every word, in the registered name, the published name or the other names |
+| `affiliation` | An organisation's name, ROR ID or GRID ID | `affiliation-org-name:"…"`, `ror-org-id:"…"` or `grid-org-id:"…"` |
+| `keyword` | A keyword people put on their own record | `keyword:"…"` |
+| `doi` | A DOI | `doi-self:"…"`: the people who list it among their works |
+| `advanced` | ORCID's Solr syntax, as written | unchanged |
+
+Every reply gives the query as it was sent, so it can be corrected and sent again as `advanced`. In advanced queries a field applies only to what follows it directly, so group words: `family-name:(Garcia AND Lopez)`.
+
+### Works
+
+- A record lists each work as a summary. With `details` on (the default), the works on the page are read in full, for contributors and abstracts, in one further request.
+- ORCID has no fields for volume, issue, pages or publisher. Many works carry a BibTeX citation that has them, and that names the authors: the app reads the citation for what the fields lack, and marks contributors that came from it.
+- A work that several sources added is shown once, as the version the person prefers, with a note of how many versions there are.
+- The person the record belongs to is not always among the contributors named, and their place in the author list is not recorded.
+- For citation counts, retraction status or a fuller record of one work, take its DOI to a source that has them, such as Crossref or OpenAlex.
+
+### Exports
+
+In order of preference, the export tools take: the works named by `put_codes`; else every work on the record named by `orcid_id`, up to 200, newest first; else the list `orcid_read_works` last returned. A work the record names no contributors for is exported without authors, and the reply says how many. A file of more than 100 records is left out of the text reply unless `include_file` is true; the view's Download button always has it.
+
+### What the server keeps
+
+Nothing is written to disk. While it runs, the server holds in memory the last eight records read, for ten minutes each (so reading a profile and then listing its works asks ORCID once), up to 3,000 works it has read in full (so paging back and exporting do not fetch them again), and the last list of works shown (for "export those"). All are gone when the server stops.
+
+### Other services contacted
+
+- `pub.orcid.org`, for everything.
+- `orcid.org/oauth/token`, once, only when credentials are set. The client ID and secret are sent nowhere else, and are never written to the log.
+
+The views load nothing from the network: fonts are built in. Links you press open in your browser.
+
+## Development
+
+```bash
+npm test                # offline: unit tests, and end-to-end tests with ORCID replaced by canned replies
+npm run typecheck:test  # type-checks the tests and scripts, which neither npm test nor the build does
+npm run build           # type-checks the views against the server's output types, then builds everything
+npm run test:live       # six checks against the real ORCID, using its own example record; needs the network
+npm run preview         # writes dist/preview/*.html: each view with made-up data, to open in a browser
+```
+
+`test/contrast.test.ts` checks every text and background colour pairing in both themes against WCAG AA.
+
+The preview pages check layout and colour only. Links, the clipboard, downloads and tool calls from a view go through the host, so test those in Claude Desktop.
+
+### Layout
+
+- `server/tools/` holds the tools; `server/services/` the ORCID client, the query builder, the readers for records, works and funding, and the RIS and BibTeX writers; `server/output-types.ts` the structured data each tool returns.
+- `ui/` holds one page per tool and `ui/shared/` the components and styles. Each view is built into a single self-contained HTML file with fonts inlined, because views run in a sandboxed frame with no network.
+- The look is a house style shared with sibling apps. An app sets only `--app-accent` and `--app-accent-soft` at the top of `ui/shared/styles/base.css`.
+
+### Quirks of ORCID that the server handles
+
+- A search ORCID cannot parse comes back as HTTP 500 with the parser's complaint inside. The server reports the complaint and does not retry.
+- A search field applies to the next word only. Names are grouped and organisations and keywords sent as phrases.
+- Search pages only to result 10,000, and at most 1,000 rows at a time.
+- Most values arrive wrapped (`{"value": "…"}`), dates as separate year, month and day, any of which may be missing.
+- Going over the burst limit gets HTTP 503, not 429.
+- A retired duplicate iD is answered with error 9007, whose message names the record that replaced it.
+- Funders and employers sometimes fill a city they do not know with "n/a"; the server leaves those out.
+- Some sources put the journal's name in a work's subtitle; the server drops a subtitle that only repeats the journal.
+- Contributor names arrive as each source wrote them, "Laurel L. Haak" or "Haak, L.L.". Exports turn both family-first, keeping particles such as "van der" with the family name.

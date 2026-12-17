@@ -1,0 +1,138 @@
+import { useState } from "preact/hooks";
+import type { PersonOutput, RecordOutput, SearchOutput, WorksOutput } from "../../../server/output-types";
+import type { ShellContext } from "./AppShell";
+import { CopyButton } from "./CopyButton";
+import { Pager } from "./Pager";
+import { Profile } from "./Profile";
+import { WorksPanel } from "./WorksPanel";
+import { formatNumber } from "../utils/format";
+import { useLoader } from "../utils/loader";
+
+/** Organisations shown on a card before "and N more" */
+const SHOWN_ORGS = 6;
+
+type Panel = "profile" | "works";
+
+function PersonCard({ person, ctx }: { person: PersonOutput; ctx: ShellContext }) {
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [allOrgs, setAllOrgs] = useState(false);
+  const profile = useLoader<RecordOutput>(ctx, "orcid_read_record");
+  const works = useLoader<WorksOutput>(ctx, "orcid_read_works");
+  const can = Boolean(ctx.callTool);
+  const open = (which: Panel) => {
+    if (panel === which) {
+      setPanel(null);
+      return;
+    }
+    setPanel(which);
+    if (which === "profile" && !profile.data) void profile.load({ orcid_id: person.orcid });
+    if (which === "works" && !works.data) void works.load({ orcid_id: person.orcid, count: 10 });
+  };
+  const registered = [person.given, person.family].filter(Boolean).join(" ");
+  const orgs = allOrgs ? person.institutions : person.institutions.slice(0, SHOWN_ORGS);
+  const more = person.institutions.length - orgs.length;
+  return (
+    <div class="card">
+      <div class="card-title">
+        <a href={person.url} target="_blank" rel="noopener noreferrer" title="Open the record at orcid.org">{person.name}</a>
+      </div>
+      <div class="card-meta id-row">
+        <code>{person.orcid}</code>
+        <CopyButton text={person.orcid} label="iD" />
+      </div>
+      {person.credit_name && registered && registered !== person.name && <p class="alt-names">Registered as {registered}</p>}
+      {person.other_names.length > 0 && <p class="alt-names">Also known as {person.other_names.join("; ")}</p>}
+      {person.institutions.length > 0 ? (
+        <div class="tags-container" aria-label="Organisations on the record">
+          {orgs.map((o) => <span key={o} class="tag">{o}</span>)}
+          {more > 0 && (
+            <button type="button" class="link-button text-link" onClick={() => setAllOrgs(true)}>
+              and {more} more
+            </button>
+          )}
+        </div>
+      ) : (
+        <p class="alt-names">No organisations on the record</p>
+      )}
+      {person.emails.length > 0 && <p class="alt-names">{person.emails.join("; ")}</p>}
+      {can && (
+        <div class="metric-row">
+          <button type="button" class={`link-button text-link${panel === "profile" ? " is-open" : ""}`} aria-expanded={panel === "profile"} onClick={() => open("profile")}>
+            {panel === "profile" ? "Hide profile" : "Profile"}
+          </button>
+          <button type="button" class={`link-button text-link${panel === "works" ? " is-open" : ""}`} aria-expanded={panel === "works"} onClick={() => open("works")}>
+            {panel === "works" ? "Hide works" : "Works"}
+          </button>
+        </div>
+      )}
+      {panel && (
+        <div class="inline-panel">
+          {panel === "profile" && (
+            <>
+              {profile.loading && <p class="muted" role="status">Fetching the record…</p>}
+              {profile.error && <div class="notice" role="alert">The record could not be fetched: {profile.error}</div>}
+              {profile.data && <Profile data={profile.data} nested onClose={() => setPanel(null)} />}
+            </>
+          )}
+          {panel === "works" && (
+            <>
+              {works.loading && !works.data && <p class="muted" role="status">Fetching the works…</p>}
+              {works.error && <div class="notice" role="alert">The works could not be fetched: {works.error}</div>}
+              {works.data && <WorksPanel data={works.data} ctx={ctx} nested busy={works.loading} onNavigate={(c) => void works.load(c, true)} onClose={() => setPanel(null)} />}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const WHAT: Record<SearchOutput["search_type"], string> = {
+  name: "Name",
+  affiliation: "Organisation",
+  keyword: "Keyword",
+  doi: "DOI",
+  advanced: "Advanced search",
+};
+
+/** A page of researchers a search found. Each card can open the person's profile or works in place. */
+export function PeopleList({ data, ctx }: { data: SearchOutput; ctx: ShellContext }) {
+  const total = data.page.total;
+  const shared = data.search_type === "name" && total > 1 && !data.affiliation;
+  return (
+    <div class="results-container">
+      <header class="results-header">
+        <h2>{formatNumber(total)} researcher{total === 1 ? "" : "s"}</h2>
+        <p class="results-subtitle">
+          {WHAT[data.search_type]}: {data.query}
+          {data.affiliation && <> · at {data.affiliation}</>}
+        </p>
+        {data.capped && <p class="results-subtitle">ORCID pages only to result 10,000: narrow the search to reach people past that.</p>}
+      </header>
+      {shared && (
+        <div class="notice" role="note">
+          {formatNumber(total)} people match this name. Check the organisations on each record, or search again with an organisation to narrow it.
+        </div>
+      )}
+      {data.people.length === 0 ? (
+        <div class="empty-state">
+          <p>{data.page.offset > 0 ? "No researchers on this page." : "No researchers found."}</p>
+        </div>
+      ) : (
+        <ol class="results-list numbered-list" start={data.page.offset + 1}>
+          {data.people.map((p) => (
+            <li key={p.orcid} class="numbered-item">
+              <PersonCard person={p} ctx={ctx} />
+            </li>
+          ))}
+        </ol>
+      )}
+      <Pager page={data.page} onNavigate={ctx.navigate} busy={ctx.busy} />
+      <details class="query-note">
+        <summary>The query sent to ORCID</summary>
+        <code>{data.solr_query}</code>
+        <p>Organisations are every one on a record, past and present, in no order. The profile gives dates and roles.</p>
+      </details>
+    </div>
+  );
+}

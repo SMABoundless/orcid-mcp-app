@@ -1,0 +1,410 @@
+/* Components. Tokens are defined in base.css; this app's own rules are at the end. */
+
+/* ---------- Fold strip ---------- */
+/* The strip at the top of every view. The whole strip is one button. */
+.fold-strip {
+  display: flex; align-items: flex-start; gap: 10px;
+  width: 100%; margin: 0; padding: 7px 12px;
+  border: 1px solid var(--oa-border); border-radius: var(--oa-radius);
+  background: var(--oa-surface); color: var(--oa-text);
+  font-family: inherit; font-size: 0.8125rem; line-height: 1.25rem; text-align: left;
+  cursor: pointer;
+}
+.fold-strip:hover { border-color: var(--oa-border-strong); }
+.fold-strip:focus-visible { outline: 2px solid var(--oa-accent); outline-offset: 2px; }
+.fold-strip.is-open { margin-bottom: 12px; }
+.fold-strip.is-static { cursor: default; }
+.fold-strip.is-static:hover { border-color: var(--oa-border); }
+.fold-strip.is-static + .error { margin-top: 12px; }
+/* A small triangle that points right when folded and down when open */
+.fold-chevron {
+  flex: none; width: 0; height: 0;
+  border-style: solid; border-width: 4px 0 4px 6px;
+  border-color: transparent transparent transparent var(--oa-text-secondary);
+  transition: transform 0.12s;
+}
+.fold-strip.is-open .fold-chevron { transform: rotate(90deg); }
+.fold-chevron.is-up { display: inline-block; margin-right: 4px; transform: rotate(-90deg); vertical-align: 1px; }
+@media (prefers-reduced-motion: reduce) { .fold-chevron { transition: none; } }
+/* The label: the title, then facts and warnings, which drop to a second line when the strip is narrow */
+.fold-main { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.fold-strip > .fold-chevron, .fold-strip > .fold-spinner { margin-top: 6px; }
+.fold-strip > .brand-cat { margin-top: -1px; }
+.fold-title {
+  flex: 1 1 16rem; min-width: 0;
+  font-weight: 500; color: var(--oa-text-strong);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.fold-facts { display: flex; flex-wrap: wrap; gap: 0 6px; color: var(--oa-text-secondary); font-variant-numeric: tabular-nums; }
+.fold-fact { white-space: nowrap; }
+/* The dot follows a fact, so a line that wraps never starts with one */
+.fold-fact:not(:last-child)::after { content: "·"; margin-left: 6px; color: var(--oa-text-muted); }
+.fold-action {
+  flex: none; padding: 0 2px;
+  font-size: 0.75rem; font-weight: 500; color: var(--oa-link);
+}
+.fold-strip:hover .fold-action { text-decoration: underline; }
+.fold-spinner {
+  flex: none; width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid var(--oa-border); border-top-color: var(--oa-accent);
+  animation: spin 0.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .fold-spinner { animation-duration: 2.4s; } }
+.fold-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+/* A folded view is one strip, so it needs little room around it */
+body.is-folded { padding: 6px 8px; }
+
+.brand-cat {
+  flex: none;
+  font-size: 0.75rem; font-weight: 500; line-height: 1rem;
+  padding: 3px 9px; border-radius: 9999px;
+  background: var(--oa-cat-light); color: var(--oa-cat-dark);
+}
+.brand-note { margin: 0 0 12px; font-size: 0.75rem; line-height: 1rem; color: var(--oa-text-muted); text-align: right; }
+.brand-note a { color: inherit; text-decoration: underline; }
+
+/* ---------- Card ---------- */
+.card {
+  border: 1px solid var(--oa-border);
+  border-radius: var(--oa-radius-lg);
+  padding: 16px 18px;
+  margin-bottom: 12px;
+  background: var(--oa-bg);
+  box-shadow: var(--oa-shadow);
+  transition: box-shadow 0.15s cubic-bezier(.25, .46, .45, .94), border-color 0.15s cubic-bezier(.25, .46, .45, .94);
+}
+.card:hover { border-color: var(--oa-border-strong); }
+.card-title {
+  font-size: 1rem; font-weight: 400; line-height: 1.4;
+  margin-bottom: 4px; overflow-wrap: anywhere; color: var(--oa-text);
+}
+.card-title a { color: var(--oa-title); }
+.card-meta { font-size: 0.8125rem; line-height: 1.25rem; color: var(--oa-text-secondary); margin-bottom: 6px; }
+.card-meta code { color: var(--oa-text-strong); }
+.card-abstract { font-size: 0.875rem; line-height: 1.5rem; color: var(--oa-text-strong); margin-top: 8px; }
+
+/* ---------- Badges and chips ---------- */
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 0.75rem; font-weight: 500; line-height: 1rem;
+  padding: 3px 9px; border-radius: 9999px;
+  background: var(--oa-bg-muted); color: var(--oa-text-secondary);
+  border: 1px solid transparent; white-space: nowrap;
+}
+a.badge:hover { text-decoration: none; filter: brightness(0.97); }
+.badge-metric {
+  background: var(--oa-bg-secondary); color: var(--oa-text);
+  border: 1px solid var(--oa-border); border-radius: var(--oa-radius-sm);
+  font-size: 0.8125rem; font-weight: 600; padding: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.badge-metric .metric-label { font-weight: 400; color: var(--oa-text-secondary); margin-right: 4px; }
+.type-badge {
+  font-size: 0.75rem; font-weight: 500; line-height: 1rem; padding: 3px 9px; border-radius: 9999px;
+  background: var(--oa-cat-light); color: var(--oa-cat-dark); text-transform: capitalize;
+}
+.tag {
+  display: inline-flex; align-items: center;
+  font-size: 0.75rem; line-height: 1rem; padding: 3px 8px; border-radius: var(--oa-radius-xs);
+  background: var(--oa-chip-bg); color: var(--oa-chip-fg);
+  margin: 2px 4px 2px 0;
+}
+.tags-container { margin-top: 8px; }
+.status-good { background: var(--oa-success-bg); color: var(--oa-success-fg); border-color: var(--oa-success-border); }
+.status-warn { background: var(--oa-warning-bg); color: var(--oa-warning-fg); border-color: var(--oa-warning-border); }
+.status-bad { background: var(--oa-danger-bg); color: var(--oa-danger-fg); border-color: var(--oa-danger-border); }
+
+/* ---------- Notes under a list ---------- */
+.table-note { margin-top: 10px; }
+
+/* ---------- Rows of metrics ---------- */
+.metric-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.metrics-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+
+/* ---------- Pagination ---------- */
+.pagination {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--oa-border-subtle);
+}
+.pagination button {
+  height: 32px; padding: 0 14px;
+  border: 1px solid var(--oa-accent); border-radius: var(--oa-radius-sm);
+  background: var(--oa-accent); color: var(--oa-accent-on);
+  font-family: inherit; font-size: 0.8125rem; font-weight: 500;
+  cursor: pointer; transition: opacity 0.12s;
+}
+.pagination button:hover:not(:disabled) { opacity: 0.85; }
+.pagination button:disabled {
+  background: var(--oa-bg); color: var(--oa-text-muted); border-color: var(--oa-border); cursor: default;
+}
+.pagination .page-info { font-size: 0.8125rem; color: var(--oa-text-secondary); font-variant-numeric: tabular-nums; }
+
+/* ---------- Loading, errors, empty ---------- */
+.loading {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 48px 16px; color: var(--oa-text-secondary); font-size: 0.8125rem;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.error {
+  padding: 12px 16px; border: 1px solid var(--oa-danger-border); border-radius: var(--oa-radius);
+  background: var(--oa-danger-bg); color: var(--oa-danger-fg); font-size: 0.875rem;
+}
+.app-shell > .error { margin-bottom: 12px; }
+.empty-state { padding: 32px 16px; text-align: center; color: var(--oa-text-secondary); }
+
+/* ---------- Headings ---------- */
+.results-header { margin-bottom: 16px; }
+.results-header h2 { font-size: 1.25rem; font-weight: 500; line-height: 1.75rem; letter-spacing: -0.005em; }
+.results-subtitle { font-size: 0.8125rem; line-height: 1.25rem; color: var(--oa-text-secondary); margin-top: 2px; }
+.detail-title { font-size: 1.5rem; font-weight: 500; line-height: 1.875rem; margin-bottom: 6px; overflow-wrap: anywhere; }
+.detail-subtitle-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-bottom: 8px; font-size: 0.875rem; color: var(--oa-text-secondary);
+}
+.detail-section { margin-top: 24px; }
+.detail-section h3 {
+  font-size: 0.9375rem; font-weight: 500; line-height: 1.4375rem; letter-spacing: -0.005em;
+  color: var(--oa-text); margin-bottom: 8px;
+}
+.header-section { margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid var(--oa-border-subtle); }
+.header-section h1 { font-size: 1.5rem; font-weight: 500; line-height: 1.875rem; margin-bottom: 4px; }
+.header-section .subtitle { font-size: 0.875rem; color: var(--oa-text-secondary); }
+
+/* ---------- Lists and text ---------- */
+.numbered-list { padding-left: 28px; }
+.numbered-item { color: var(--oa-text-muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.numbered-item .card { color: var(--oa-text); font-size: 0.875rem; }
+.alt-names, .muted { font-size: 0.8125rem; color: var(--oa-text-secondary); }
+.external-link { word-break: break-all; }
+.plain-list { list-style: none; }
+.plain-list li { padding: 6px 0; border-bottom: 1px solid var(--oa-border-subtle); }
+.plain-list li:last-child { border-bottom: none; }
+.split-row { display: flex; justify-content: space-between; gap: 12px; }
+.split-row .muted { white-space: nowrap; }
+.expandable summary { cursor: pointer; font-size: 0.8125rem; color: var(--oa-link); padding: 4px 0; user-select: none; }
+.expandable summary:hover { text-decoration: underline; }
+.expandable[open] summary { margin-bottom: 8px; }
+
+/* ---------- The query behind a result ---------- */
+.query-note { margin-top: 16px; font-size: 0.8125rem; color: var(--oa-text-secondary); }
+.query-note summary { cursor: pointer; font-weight: 500; }
+.query-note code {
+  font-family: var(--oa-font-mono); font-size: 0.8125rem; line-height: 1.6;
+  overflow-wrap: anywhere; white-space: pre-wrap;
+}
+.query-note code {
+  display: block; margin: 8px 0 4px; padding: 10px 12px;
+  border: 1px solid var(--oa-border); border-radius: var(--oa-radius);
+  background: var(--oa-bg-secondary); color: var(--oa-text);
+}
+
+/* ---------- Copy buttons, text links, notices ---------- */
+.copy-button {
+  height: 24px; padding: 0 8px; vertical-align: middle;
+  border: 1px solid var(--oa-border); border-radius: var(--oa-radius-sm);
+  background: var(--oa-bg); color: var(--oa-text-secondary);
+  font-family: inherit; font-size: 0.75rem; font-weight: 500; line-height: 1rem;
+  cursor: pointer; white-space: nowrap; transition: border-color 0.12s, color 0.12s;
+}
+.copy-button:hover { border-color: var(--oa-border-strong); color: var(--oa-text); }
+.copy-copied { color: var(--oa-success-fg); border-color: var(--oa-success-border); background: var(--oa-success-bg); }
+.copy-failed { color: var(--oa-danger-fg); border-color: var(--oa-danger-border); background: var(--oa-danger-bg); }
+.text-link { font-size: 0.75rem; font-weight: 500; line-height: 1rem; align-self: center; }
+.id-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.card-meta.id-row { justify-content: flex-start; }
+.notice {
+  margin-bottom: 12px; padding: 10px 14px; font-size: 0.8125rem; overflow-wrap: anywhere;
+  border: 1px solid var(--oa-warning-border); border-radius: var(--oa-radius);
+  background: var(--oa-warning-bg); color: var(--oa-warning-fg);
+}
+
+/* ---------- Export ---------- */
+.button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
+.primary-button {
+  height: 32px; padding: 0 16px;
+  border: 1px solid var(--oa-accent); border-radius: var(--oa-radius-sm);
+  background: var(--oa-accent); color: var(--oa-accent-on);
+  font-family: inherit; font-size: 0.8125rem; font-weight: 500; cursor: pointer; transition: opacity 0.12s;
+}
+.primary-button:hover:not(:disabled) { opacity: 0.85; }
+.primary-button:disabled { opacity: 0.6; cursor: default; }
+.file-preview {
+  margin-bottom: 8px; padding: 12px 14px; max-height: 420px; overflow: auto;
+  border: 1px solid var(--oa-border); border-radius: var(--oa-radius);
+  background: var(--oa-bg-secondary); color: var(--oa-text);
+  font-family: var(--oa-font-mono); font-size: 0.75rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+/* ---------- Buttons that read as links ---------- */
+.link-button {
+  padding: 0; border: 0; background: none; color: var(--oa-link);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.link-button:hover:not(:disabled) { text-decoration: underline; }
+.link-button:disabled { color: var(--oa-text-muted); cursor: default; }
+
+/* ==========================================================================
+   House style.
+   These rules follow ReviewSeed's components: serif titles, small upper-case
+   labels, flat chips with nearly square corners, white cards on warm paper,
+   an accent-coloured primary button and a near-black box for queries.
+   No text is smaller than 11px, except the 10px marker in the header;
+   ReviewSeed's own labels go smaller.
+   ========================================================================== */
+
+/* Surfaces: white cards on paper, a line and no shadow */
+.card { background: var(--oa-surface); border-color: var(--oa-border); box-shadow: none; }
+.card:hover { border-color: var(--oa-border-strong); }
+.badge-metric, .copy-button, .pagination button:disabled { background: var(--oa-surface); }
+
+/* Titles in Fraunces */
+.card-title { font-family: var(--oa-font-serif); font-size: 0.9375rem; font-weight: 500; line-height: 1.4; letter-spacing: -0.006em; }
+.card-title a { color: var(--oa-title); }
+.card-title a:hover { color: var(--oa-accent); text-decoration: none; }
+.results-header h2 { font-family: var(--oa-font-serif); font-size: 1.25rem; font-weight: 500; letter-spacing: -0.015em; }
+.detail-title, .header-section h1 { font-family: var(--oa-font-serif); font-size: 1.5rem; font-weight: 500; letter-spacing: -0.02em; }
+
+/* Section labels: small, spaced capitals */
+.detail-section h3, .query-note summary {
+  font-family: var(--oa-font); font-size: 0.6875rem; font-weight: 600; line-height: 1rem;
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--oa-text-secondary);
+}
+.results-subtitle, .card-meta { color: var(--oa-text-secondary); }
+
+/* Chips and badges: flat, nearly square */
+.badge, .type-badge { border-radius: var(--oa-radius-sm); padding: 2px 8px; font-size: 0.75rem; letter-spacing: 0.01em; }
+.badge { background: var(--oa-bg-secondary); }
+.badge-metric { border-radius: var(--oa-radius); padding: 4px 10px; font-size: 0.75rem; }
+.badge-metric .metric-label {
+  font-family: var(--oa-font-mono); font-size: 0.6875rem; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.tag { border-radius: var(--oa-radius-xs); font-size: 0.75rem; padding: 3px 8px; margin: 3px 3px 0 0; }
+
+/* The kind-of-record marker, in the manner of ReviewSeed's small solid pill */
+.brand-cat {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 8px; border-radius: 9px;
+  background: var(--oa-cat-mid); color: var(--oa-bg);
+  font-size: 0.625rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+}
+.brand-note { font-family: var(--oa-font-mono); font-size: 0.6875rem; letter-spacing: 0.02em; }
+
+/* Buttons: accent for the main action, outlined for the rest */
+.pagination button, .primary-button {
+  height: auto; padding: 8px 16px; border-radius: var(--oa-radius);
+  background: var(--oa-accent); border-color: var(--oa-accent); color: var(--oa-accent-on);
+  font-size: 0.78125rem; font-weight: 500; letter-spacing: 0.02em;
+}
+.pagination button:disabled { color: var(--oa-text-muted); border-color: var(--oa-border); }
+.copy-button {
+  height: auto; padding: 4px 10px; border-radius: var(--oa-radius);
+  border-color: var(--oa-border); color: var(--oa-text-strong); font-size: 0.71875rem; letter-spacing: 0.01em;
+}
+.pagination { border-top-color: var(--oa-border); }
+
+/* Queries sit in a near-black box, as ReviewSeed's search strings do */
+.query-note code {
+  background: var(--oa-query-bg); color: var(--oa-query-fg); border-color: var(--oa-query-bg);
+  border-radius: var(--oa-radius); line-height: 1.6;
+}
+.query-note code { padding: 14px 16px; }
+.file-preview { background: var(--oa-bg-secondary); border-color: var(--oa-border); }
+.card-meta code { background: var(--oa-bg-secondary); }
+
+/* ---------- Selecting works for export ---------- */
+.selection-bar { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--oa-border); border-radius: var(--oa-radius); background: var(--oa-surface); }
+.selection-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.selection-count { font-size: 0.8125rem; font-weight: 500; color: var(--oa-text-strong); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.selection-spacer { flex: 1 1 auto; }
+.selection-note { margin: 8px 0 0; font-size: 0.75rem; line-height: 1.125rem; }
+.selection-done { color: var(--oa-success-fg); }
+.selection-bar .notice { margin: 8px 0 0; }
+.export-button {
+  padding: 4px 12px; border: 1px solid var(--oa-accent); border-radius: var(--oa-radius);
+  background: var(--oa-accent); color: var(--oa-accent-on);
+  font-family: inherit; font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.01em; line-height: 1rem;
+  cursor: pointer; white-space: nowrap; transition: opacity 0.12s;
+}
+.export-button:hover:not(:disabled) { opacity: 0.85; }
+.export-button:disabled, .copy-button:disabled {
+  background: var(--oa-surface); border-color: var(--oa-border); color: var(--oa-text-secondary); cursor: default;
+}
+.card-selectable { position: relative; padding-left: 44px; }
+.card-check {
+  position: absolute; left: 16px; top: 18px; width: 16px; height: 16px; margin: 0;
+  accent-color: var(--oa-accent); cursor: pointer;
+}
+.card-check:disabled { cursor: default; }
+.card-check:focus-visible, .export-button:focus-visible, .copy-button:focus-visible { outline: 2px solid var(--oa-accent); outline-offset: 2px; }
+.card-selected, .card-selected:hover { border-color: var(--oa-accent); background: var(--oa-accent-soft); }
+
+/* ---------- Lists, orders and panels ---------- */
+.sort-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
+.sort-label {
+  font-family: var(--oa-font-mono); font-size: 0.6875rem; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--oa-text-secondary); margin-right: 4px;
+}
+.copy-button.is-active, .copy-button.is-active:hover {
+  background: var(--oa-accent); border-color: var(--oa-accent); color: var(--oa-accent-on);
+}
+.expandable { margin-top: 8px; }
+.expandable .card-abstract { margin-top: 0; max-width: 680px; }
+.type-badge { text-transform: none; }
+/* On a ticked card the tint behind the badge is the badge's own colour */
+.card-selected .type-badge { background: var(--oa-surface); }
+.detail-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; font-size: 0.8125rem; line-height: 1.375rem; }
+.detail-facts dt { color: var(--oa-text-secondary); }
+.detail-facts dd { overflow-wrap: anywhere; }
+.detail-facts dd .copy-button { margin-left: 6px; vertical-align: 1px; }
+.detail-section { margin-top: 18px; }
+.detail-section h3 { margin-bottom: 8px; }
+
+/* A view opened inside another: a work's references under the work */
+.inline-panel:not(:empty) { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--oa-border); }
+.inline-panel .results-header h2 { font-size: 1.0625rem; }
+.nested-detail .detail-section:first-of-type { margin-top: 8px; }
+
+/* A count that opens what it counts: a button, with a caret to say so */
+.badge-button { font-family: inherit; cursor: pointer; }
+.badge-button .badge-caret { margin-left: 2px; color: var(--oa-accent); font-size: 1rem; line-height: 1; transition: transform 0.15s ease; }
+.badge-button:hover:not(:disabled) { border-color: var(--oa-accent); }
+.badge-button:focus-visible { outline: 2px solid var(--oa-accent); outline-offset: 2px; }
+.badge-button.is-open { background: var(--oa-accent-soft); border-color: var(--oa-accent); }
+.badge-button.is-open .metric-label { color: var(--oa-text); }
+.badge-button.is-open .badge-caret { transform: rotate(180deg); }
+.badge-button:disabled { cursor: default; opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) { .badge-button .badge-caret { transition: none; } }
+.link-button.text-link.is-open { color: var(--oa-text); }
+
+/* ---------- Works ---------- */
+.card-subtitle { font-weight: 400; }
+.badge-quiet { background: var(--oa-bg-secondary); color: var(--oa-text-strong); border-color: var(--oa-border); }
+
+/* A button that reads as one of the links beside it */
+.link-button.text-link { font-size: 0.75rem; font-weight: 500; line-height: 1rem; }
+
+/* ---------- A researcher's profile ---------- */
+.profile-bio { font-size: 0.875rem; line-height: 1.5rem; color: var(--oa-text-strong); max-width: 720px; }
+.profile-bio + .profile-bio { margin-top: 8px; }
+.profile-bio + .link-button { margin-top: 6px; }
+.profile .notice { margin-top: 10px; }
+.profile .header-section .split-row { align-items: flex-start; }
+.profile.nested-detail .detail-title { font-size: 1.0625rem; line-height: 1.5rem; }
+/* A career as two columns: when, and what */
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline-item {
+  display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); gap: 2px 16px;
+  padding: 8px 0; border-bottom: 1px solid var(--oa-border-subtle);
+}
+.timeline-item:last-child { border-bottom: none; }
+.timeline-when {
+  font-family: var(--oa-font-mono); font-size: 0.75rem; line-height: 1.375rem; color: var(--oa-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.timeline-org { font-size: 0.875rem; font-weight: 500; line-height: 1.375rem; overflow-wrap: anywhere; }
+.timeline-org .muted { font-weight: 400; }
+.timeline-role { font-size: 0.8125rem; line-height: 1.25rem; color: var(--oa-text-strong); }
+.timeline-source { font-size: 0.75rem; line-height: 1.125rem; }
+@media (max-width: 520px) {
+  .timeline-item { grid-template-columns: minmax(0, 1fr); }
+}
+.plain-list li { font-size: 0.875rem; line-height: 1.375rem; overflow-wrap: anywhere; }

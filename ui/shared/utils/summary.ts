@@ -1,0 +1,110 @@
+// The one-line label a folded view shows: what was asked for, the headline
+// result, and anything the reader should not miss while the view is shut.
+//
+// Every function here is pure, so the labels can be tested without a browser.
+import type { ExportOutput, FundingListOutput, OffsetPage, RecordOutput, SearchOutput, WorksOutput } from "../../../server/output-types";
+
+export interface SummaryAlert {
+  /** bad: something is wrong. warn: worth a look. */
+  tone: "bad" | "warn";
+  text: string;
+}
+
+export interface ViewSummary {
+  /** What was asked for, e.g. Search: Laurel Haak */
+  title: string;
+  /** Headline results, most important first */
+  facts: string[];
+  /** Shown as badges, so they stand out in a folded view */
+  alerts: SummaryAlert[];
+}
+
+type Args = Record<string, unknown>;
+
+const num = (n: number): string => Math.round(n).toLocaleString("en-US");
+const count = (n: number, one: string, many: string = `${one}s`): string => `${num(n)} ${n === 1 ? one : many}`;
+const shorten = (value: string, max = 70): string => (value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value);
+const present = (items: (string | null | undefined | false)[]): string[] => items.filter((s): s is string => Boolean(s));
+
+const NOTHING: SummaryAlert = { tone: "warn", text: "Nothing found" };
+const RETIRED: SummaryAlert = { tone: "warn", text: "Retired iD followed" };
+
+/** "showing 26–50", or nothing when the whole set is on the page. */
+export function shownRange(p: OffsetPage): string | null {
+  if (p.count === 0 || (p.offset === 0 && p.next === null)) return null;
+  return `showing ${num(p.offset + 1)}–${num(p.offset + p.count)}`;
+}
+
+const SEARCH_WORD: Record<SearchOutput["search_type"], string> = {
+  name: "Search",
+  affiliation: "People at",
+  keyword: "Keyword",
+  doi: "People listing",
+  advanced: "Search",
+};
+
+function search(d: SearchOutput): ViewSummary {
+  const title = `${SEARCH_WORD[d.search_type]}: ${shorten(d.query, 50)}${d.affiliation ? ` at ${shorten(d.affiliation, 30)}` : ""}`;
+  if (d.page.count === 0 && d.page.offset === 0) return { title, facts: [], alerts: [NOTHING] };
+  return { title, facts: present([count(d.page.total, "researcher"), shownRange(d.page)]), alerts: [] };
+}
+
+/** Where someone works now: the first employment with no end date. */
+export function currentEmployer(d: Pick<RecordOutput, "sections">): string | null {
+  const jobs = d.sections.find((s) => s.kind === "employment")?.items ?? [];
+  return jobs.find((j) => j.end === null)?.organization.name ?? null;
+}
+
+function record(d: RecordOutput): ViewSummary {
+  return {
+    title: d.name,
+    facts: present([d.orcid, currentEmployer(d), d.counts.works > 0 && count(d.counts.works, "work")]),
+    alerts: d.deprecated_id ? [RETIRED] : [],
+  };
+}
+
+function works(d: WorksOutput): ViewSummary {
+  const title = `Works: ${d.name ?? d.orcid}`;
+  const alerts = d.deprecated_id ? [RETIRED] : [];
+  if (d.total_all === 0) return { title, facts: [], alerts: [{ tone: "warn", text: "No public works" }, ...alerts] };
+  const filtered = d.filters.length > 0;
+  if (d.page.total === 0) return { title, facts: [d.filters.join(", ")], alerts: [NOTHING, ...alerts] };
+  return {
+    title,
+    facts: present([filtered ? `${num(d.page.total)} of ${count(d.total_all, "work")}` : count(d.total_all, "work"), filtered && d.filters.join(", "), shownRange(d.page)]),
+    alerts,
+  };
+}
+
+function funding(d: FundingListOutput): ViewSummary {
+  const title = `Funding: ${d.name ?? d.orcid}`;
+  const alerts = d.deprecated_id ? [RETIRED] : [];
+  if (d.total === 0) return { title, facts: [], alerts: [{ tone: "warn", text: "No public funding" }, ...alerts] };
+  return { title, facts: [count(d.total, "item")], alerts };
+}
+
+function exported(d: ExportOutput): ViewSummary {
+  const title = `${d.format === "ris" ? "RIS" : "BibTeX"} export`;
+  if (d.records === 0) return { title, facts: [], alerts: [{ tone: "warn", text: "Nothing to export" }] };
+  return {
+    title,
+    facts: present([count(d.records, "record"), d.orcid]),
+    alerts: d.not_found.length > 0 ? [{ tone: "warn", text: `${num(d.not_found.length)} not found` }] : [],
+  };
+}
+
+/** The tools that have a label of their own below */
+export const SUMMARIZED_TOOLS = ["orcid_search", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex"];
+
+/** The folded label for a tool's result. An unknown tool gets its own name. */
+export function summarize(toolName: string, data: unknown, _args: Args = {}): ViewSummary {
+  switch (toolName) {
+    case "orcid_search": return search(data as SearchOutput);
+    case "orcid_read_record": return record(data as RecordOutput);
+    case "orcid_read_works": return works(data as WorksOutput);
+    case "orcid_read_funding": return funding(data as FundingListOutput);
+    case "orcid_export_ris":
+    case "orcid_export_bibtex": return exported(data as ExportOutput);
+    default: return { title: toolName, facts: [], alerts: [] };
+  }
+}

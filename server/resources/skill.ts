@@ -1,0 +1,92 @@
+// A guide to the tools, offered as a resource for clients that read them, and
+// in short as the server's instructions for those that do not.
+import type { McpServer } from "@modelcontextprotocol/server";
+
+export const SKILL_URI = "skill://orcid-guide/SKILL.md";
+
+/** Read by every client on connecting: short, as it costs context in every conversation. */
+export const INSTRUCTIONS = `ORCID is the registry of researcher identifiers: each person has one iD (0000-0002-1825-0097) and a record they control, holding names, biography, employment and education, works, funding and peer reviews. A record shows only what its owner, or a service acting for them, added and made public, so records range from complete to empty: an empty section means "not shown", never "none".
+Find a person: orcid_search (by name; affiliation= narrows to an organisation by name or ROR ID, which is how to tell namesakes apart; search_type affiliation, keyword, doi or advanced for other searches).
+One person, by iD: orcid_read_record (profile, with dated employment and education), orcid_read_works (works, with contributors and abstracts; filters by year and type), orcid_read_funding (grants).
+Files: orcid_export_ris, orcid_export_bibtex (the works last listed, or named by put-code, or a whole record).
+Confirm you have the right person before reporting their works: compare organisations and field, since many people share a name. Say what a record does not show when it matters. The fuller guide is the resource ${SKILL_URI}.`;
+
+export const SKILL = `---
+name: orcid-guide
+description: How to use the ORCID MCP App's tools well: finding the right researcher, reading their profile, works and funding, and exporting works to reference managers.
+---
+
+# Using the ORCID tools
+
+ORCID gives each researcher a persistent identifier, the ORCID iD, and a record they control. The tools read ORCID's Public API, which serves whatever people have made public.
+
+- It is **strong on**: telling people apart (the iD is the same whatever the name's spelling), current and past affiliations with dates when people or their employers add them, links to other identifiers (Scopus Author ID, ResearcherID), and a list of works curated by the person.
+- It is **weak on**: completeness. A record holds what its owner or a connected service (Crossref, Scopus, DataCite, their university) added. Many records hold a name and nothing else. Works lists miss items and repeat others. Nothing here counts citations.
+
+## Choosing a tool
+
+| Task | Tool |
+|---|---|
+| Find someone by name | orcid_search, search_type name |
+| Tell namesakes apart | orcid_search with affiliation (an organisation's name or ROR ID) |
+| Everyone at an organisation | orcid_search, search_type affiliation; a ROR ID is exact, a name matches the phrase |
+| People who describe themselves with a keyword | orcid_search, search_type keyword |
+| Who lists a DOI among their works | orcid_search, search_type doi |
+| Anything else ORCID's search can do | orcid_search, search_type advanced |
+| Someone's profile, career and identifiers | orcid_read_record |
+| Someone's works | orcid_read_works; year_from, year_to and work_type filter them |
+| Someone's grants | orcid_read_funding |
+| A file for Zotero or EndNote | orcid_export_ris |
+| A file for LaTeX | orcid_export_bibtex; pass taken_keys to avoid key clashes |
+
+## Finding the right person
+
+Names are not unique, and people write them in several ways. A name search matches every word in any order, across the registered name, the name the person publishes under and their other names. So:
+
+- Start with the name as given. If several people come back, add affiliation.
+- Compare the organisations listed with each result against what you know. They are every organisation on the record, past and present, in no particular order.
+- A record with no organisations and no works cannot be confirmed as anyone in particular. Say so instead of guessing.
+- When you already have an ORCID iD, skip the search: the read tools take it directly.
+
+## Advanced search
+
+search_type advanced takes ORCID's Solr syntax: field:value, joined with AND, OR and NOT, quotes round a phrase, brackets round a group. A field name applies only to what follows it directly, so group words: family-name:(Garcia AND Lopez), not family-name:Garcia Lopez.
+
+Useful fields: given-names, family-name, given-and-family-names, credit-name, other-names, keyword, affiliation-org-name, current-institution-affiliation-name, past-institution-affiliation-name, ror-org-id, grid-org-id, doi-self, digital-object-ids, pmid-self, work-titles, grant-numbers, funding-titles, email (only public addresses), orcid, profile-last-modified-date.
+
+Examples:
+- family-name:Haak AND current-institution-affiliation-name:"Ronin Institute"
+- ror-org-id:"https://ror.org/000e0be47" AND keyword:"machine learning"
+- work-titles:"scholarly infrastructure"
+- profile-last-modified-date:[2026-01-01T00:00:00Z TO NOW] AND affiliation-org-name:"Northwestern University"
+
+## Reading records
+
+- orcid_read_record gives the sections that have entries. Employment with no end date is ongoing. "Added by" names who put an item there: the person, or an organisation, which is stronger evidence.
+- An iD with a mistyped character fails its built-in check and is reported before ORCID is asked.
+- A retired duplicate iD is followed to the record ORCID points to, and the reply says so.
+
+## Works
+
+- A record lists works as summaries; with details on (the default) each listed work is read in full for its contributors and abstract. Contributors are often missing: then the authors are taken from the citation the record carries, when it has one, and otherwise none are shown.
+- The person the record belongs to is not always among the contributors named, and their position in the author list is not recorded.
+- Volume, issue, pages and publisher come from that citation too, so they are present for some works only.
+- The same work added by several sources is shown once, as the version the person prefers.
+- For citation counts, retraction status or a fuller record of one work, take its DOI to a source that has them (Crossref, OpenAlex).
+
+## Exports
+
+orcid_export_ris and orcid_export_bibtex export, in order of preference: the works named by put_codes; else every work on the record named by orcid_id (up to 200, newest first); else the list orcid_read_works last returned. A work with no contributors on the record is exported without authors, and the reply counts them.
+
+## Limits
+
+ORCID allows 25,000 reads a day from one address without credentials, and 100,000 with a free public API client (ORCID_CLIENT_ID and ORCID_CLIENT_SECRET). Search pages only to result 10,000: narrow the search to go further.
+`;
+
+export function registerSkill(server: McpServer): void {
+  server.registerResource("ORCID guide", SKILL_URI, {
+    title: "Guide to the ORCID tools",
+    description: "When to use each ORCID tool, how to find the right person, and what an ORCID record can and cannot say",
+    mimeType: "text/markdown",
+  }, async uri => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: SKILL }] }));
+}

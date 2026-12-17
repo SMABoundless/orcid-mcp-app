@@ -1,0 +1,75 @@
+// Against the real ORCID: run with `npm run test:live`, not in CI.
+// These check that ORCID still answers the way the app expects. They use
+// ORCID's own example record (Josiah Carberry, a fictitious person) and assert
+// stable facts, not counts. No credentials are needed; when ORCID_CLIENT_ID and
+// ORCID_CLIENT_SECRET are set in the environment, the token path is used too.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { createServer } from "../../server/create-server.js";
+import type { ExportOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
+
+const CARBERRY = "0000-0002-1825-0097";
+
+async function connect(): Promise<Client> {
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await createServer().connect(a);
+  const client = new Client({ name: "live-test", version: "1.0.0" });
+  await client.connect(b);
+  return client;
+}
+
+const client = await connect();
+const call = async <T>(name: string, args: Record<string, unknown>): Promise<T> => {
+  const r = await client.callTool({ name, arguments: args });
+  assert.notEqual(r.isError, true, JSON.stringify(r.content));
+  return r.structuredContent as T;
+};
+const failure = async (name: string, args: Record<string, unknown>): Promise<string> => {
+  const r = await client.callTool({ name, arguments: args });
+  assert.equal(r.isError, true, "expected a refusal");
+  return (r.content as { text?: string }[]).map(c => c.text ?? "").join("\n");
+};
+
+test("a name is found whichever way round it is written", async () => {
+  const d = await call<SearchOutput>("orcid_search", { query: "Carberry, Josiah", count: 50 });
+  assert.ok(d.people.some(p => p.orcid === CARBERRY), "ORCID's example record is among the results");
+  assert.ok(d.page.total < 200, `grouping keeps the search narrow (${d.page.total} found)`);
+});
+
+test("an iD typed into a name search finds that record", async () => {
+  const d = await call<SearchOutput>("orcid_search", { query: `https://orcid.org/${CARBERRY}` });
+  assert.deepEqual(d.people.map(p => p.orcid), [CARBERRY]);
+});
+
+test("an organisation's ROR ID finds people, and paging moves on", async () => {
+  const first = await call<SearchOutput>("orcid_search", { query: "https://ror.org/000e0be47", search_type: "affiliation", count: 3 });
+  assert.equal(first.people.length, 3);
+  assert.equal(first.page.next, 3);
+  const second = await call<SearchOutput>("orcid_search", { query: "https://ror.org/000e0be47", search_type: "affiliation", count: 3, offset: 3 });
+  assert.equal(second.page.offset, 3);
+  assert.notDeepEqual(second.people.map(p => p.orcid), first.people.map(p => p.orcid));
+});
+
+test("a profile is read, and its works and an export come from the same record", async () => {
+  const profile = await call<RecordOutput>("orcid_read_record", { orcid_id: CARBERRY });
+  assert.equal(profile.family, "Carberry");
+  assert.ok(profile.counts.works > 0);
+  const works = await call<WorksOutput>("orcid_read_works", { orcid_id: CARBERRY, count: 3 });
+  assert.equal(works.total_all, profile.counts.works);
+  assert.ok(works.works.length > 0 && works.works.every(w => w.title && w.put_code && w.detailed));
+  const file = await call<ExportOutput>("orcid_export_ris", {});
+  assert.equal(file.records, works.works.length);
+  assert.match(file.content, /^TY  - /);
+  assert.equal(file.orcid, CARBERRY);
+});
+
+test("an iD nobody has is refused by ORCID, and a mistyped one before ORCID is asked", async () => {
+  // A well-formed iD below the range ORCID assigns from
+  assert.match(await failure("orcid_read_record", { orcid_id: "0000-0000-0000-0001" }), /ORCID has no record of/);
+  assert.match(await failure("orcid_read_record", { orcid_id: "0000-0002-1825-0098" }), /not a valid ORCID iD/);
+});
+
+test("a query ORCID cannot parse comes back as a readable complaint", async () => {
+  assert.match(await failure("orcid_search", { query: "family-name:(", search_type: "advanced" }), /ORCID could not read the query/);
+});

@@ -1,0 +1,577 @@
+// The tools as a host calls them: through a real client, with ORCID replaced
+// by canned replies. Each test ends with no request left unanswered.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EXPORT_MAX_WORKS } from "../../server/constants.js";
+import type { ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
+import { SKILL_URI } from "../../server/resources/skill.js";
+import { UI_FILES } from "../../server/resources/ui-resources.js";
+import { SUMMARIZED_TOOLS } from "../../ui/shared/utils/summary.js";
+import {
+  api, bulk, found, fullWork, fundingGroup, record, refusal, results, startHarness, textOf, tokenRequest, workGroup, workSummary,
+  type Call, type Harness, type Route,
+} from "../helpers/harness.js";
+
+const TOOLS = ["orcid_search", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex"];
+const ID = "0000-0002-1825-0097";
+const OTHER = "0000-0002-1694-233X";
+
+async function run(routes: Route[], body: (h: Harness) => Promise<void>, env: Record<string, string> = {}): Promise<void> {
+  const harness = await startHarness(routes, env);
+  try {
+    await body(harness);
+    assert.deepEqual(harness.unmatched.map(c => `${c.method} ${c.url}`), [], "every request had a canned reply");
+  } finally {
+    await harness.close();
+  }
+}
+
+const data = <T>(result: { structuredContent?: unknown }): T => result.structuredContent as T;
+const paths = (calls: Call[]): string[] => calls.map(c => decodeURIComponent(c.url.pathname).replace("/v3.0", ""));
+
+/** Replies to a request for works in full with a full work for each put-code asked for. */
+const anyBulk = (id: string, make: (code: number) => Parameters<typeof fullWork>[0] = code => ({ code, contributors: ["Ada Example"] })): Route => ({
+  name: "works in full",
+  match: call => call.url.hostname === "pub.orcid.org" && decodeURIComponent(call.url.pathname).startsWith(`/v3.0/${id}/works/`),
+  reply: (call: Call) => bulk(...decodeURIComponent(call.url.pathname).split("/works/")[1].split(",").map(c => fullWork(make(Number(c))))),
+});
+
+// ---------- What the server offers ----------
+
+test("the six tools are listed, read-only, described, each with its own view; the guide is a resource", async () => {
+  await run([], async ({ client }) => {
+    const { tools } = await client.listTools();
+    assert.deepEqual(tools.map(t => t.name).sort(), [...TOOLS].sort());
+    for (const t of tools) {
+      assert.equal(t.annotations?.readOnlyHint, true, t.name);
+      assert.ok(t.title, `${t.name} has a title`);
+      assert.ok((t.description ?? "").length > 80, `${t.name} is described`);
+      const uri = (t._meta as { ui?: { resourceUri?: string } })?.ui?.resourceUri;
+      assert.equal(uri, `ui://orcid/${t.name.replace(/^orcid_(read_)?/, "").replace(/_/g, "-")}.html`, t.name);
+      assert.ok(UI_FILES.includes(uri!.slice("ui://orcid/".length, -".html".length)), `${t.name}'s view is served`);
+      assert.ok(SUMMARIZED_TOOLS.includes(t.name), `${t.name} has a fold label`);
+    }
+    assert.equal(UI_FILES.length, TOOLS.length);
+    const { resources } = await client.listResources();
+    assert.ok(resources.some(r => r.uri === SKILL_URI));
+    const guide = await client.readResource({ uri: SKILL_URI });
+    const text = (guide.contents[0] as { text: string }).text;
+    assert.match(text, /^---\nname: orcid-guide/);
+    for (const name of TOOLS) assert.ok(text.includes(name), `the guide covers ${name}`);
+  });
+});
+
+test("the server introduces itself: every tool is named in its instructions", async () => {
+  await run([], async ({ client }) => {
+    const instructions = client.getInstructions() ?? "";
+    for (const name of TOOLS) assert.match(instructions, new RegExp(`\\b${name}\\b(?!_)`), `${name} is in the instructions`);
+    assert.ok(instructions.includes(SKILL_URI), "the instructions point at the fuller guide");
+    // Short, because every conversation carries it
+    assert.ok(instructions.length < 2000, `${instructions.length} characters`);
+  });
+});
+
+// ---------- Search ----------
+
+test("a name search groups the words, pages by offset and needs no credentials", async () => {
+  const group = "(Haak AND Laurel)";
+  await run([
+    {
+      name: "search",
+      match: api("/expanded-search/", { q: `given-and-family-names:${group} OR credit-name:${group} OR other-names:${group}`, rows: "2", start: "4" }),
+      reply: results([
+        found(ID, "Laurel", "Haak", { "credit-name": "Laurel L Haak", "other-name": ["L. L. Haak"], "institution-name": ["Example University", "Example Institute"] }),
+        found(OTHER, null, null),
+      ], 1234),
+    },
+  ], async ({ client, calls }) => {
+    const result = await client.callTool({ name: "orcid_search", arguments: { query: "Haak, Laurel", count: 2, offset: 4 } });
+    assert.notEqual(result.isError, true, textOf(result));
+    const text = textOf(result);
+    assert.match(text, /^ORCID search: 1,234 researchers; showing 5–6\./);
+    assert.ok(text.includes(`Query sent to ORCID: given-and-family-names:${group}`));
+    assert.ok(text.includes(`5. Laurel L Haak — ${ID}`));
+    assert.ok(text.includes("   Registered as: Laurel Haak"));
+    assert.ok(text.includes("   Also known as: L. L. Haak"));
+    assert.ok(text.includes("   Organisations: Example University; Example Institute"));
+    assert.ok(text.includes(`6. Name not public — ${OTHER}`));
+    assert.ok(text.includes("Several people share this name: pass affiliation"));
+    assert.ok(text.includes("More results: call again with offset=6."));
+
+    const d = data<SearchOutput>(result);
+    assert.deepEqual(d.page, { offset: 4, count: 2, rows: 2, total: 1234, next: 6 });
+    assert.equal(d.capped, false);
+    assert.equal(d.people[0].url, `https://orcid.org/${ID}`);
+    assert.equal(d.search_type, "name");
+
+    assert.equal(calls.length, 1, "no token was asked for");
+    assert.equal(calls[0].headers.Authorization, undefined);
+    assert.match(calls[0].headers["User-Agent"], /^orcid-mcp-app\/\d+\.\d+\.\d+ /);
+    assert.equal(calls[0].headers.Accept, "application/json");
+  });
+});
+
+test("an affiliation narrows a name search; an organisation is searched by ROR when that is given", async () => {
+  await run([
+    { name: "narrowed", match: api("/expanded-search/", { q: '(given-and-family-names:(Ada AND Example) OR credit-name:(Ada AND Example) OR other-names:(Ada AND Example)) AND affiliation-org-name:"Example University"' }), reply: results([found(ID, "Ada", "Example")]) },
+    { name: "by ROR", match: api("/expanded-search/", { q: 'ror-org-id:"https://ror.org/000e0be47"', rows: "25", start: "0" }), reply: results([found(ID, "Ada", "Example")], 19697) },
+    { name: "by keyword", match: api("/expanded-search/", { q: 'keyword:"machine learning"' }), reply: results([]) },
+    { name: "by DOI", match: api("/expanded-search/", { q: 'doi-self:"10.1087/20120404"' }), reply: results([found(ID, "Ada", "Example")]) },
+  ], async ({ client }) => {
+    const narrowed = await client.callTool({ name: "orcid_search", arguments: { query: "Ada Example", affiliation: "Example University" } });
+    assert.match(textOf(narrowed), /^ORCID search: 1 researcher; showing 1–1\./);
+    assert.ok(!textOf(narrowed).includes("Several people share"));
+    assert.equal(data<SearchOutput>(narrowed).affiliation, "Example University");
+
+    const byRor = await client.callTool({ name: "orcid_search", arguments: { query: "https://ror.org/000e0be47", search_type: "affiliation" } });
+    assert.match(textOf(byRor), /19,697 researchers/);
+
+    const none = await client.callTool({ name: "orcid_search", arguments: { query: "machine learning", search_type: "keyword" } });
+    assert.notEqual(none.isError, true);
+    assert.match(textOf(none), /^No researchers found for “machine learning”\.\nQuery sent to ORCID: keyword:"machine learning"/);
+    assert.deepEqual(data<SearchOutput>(none).people, []);
+
+    const byDoi = await client.callTool({ name: "orcid_search", arguments: { query: "https://doi.org/10.1087/20120404", search_type: "doi" } });
+    assert.equal(data<SearchOutput>(byDoi).solr_query, 'doi-self:"10.1087/20120404"');
+  });
+});
+
+test("a search past ORCID's paging limit says so instead of offering a page that cannot be had", async () => {
+  await run([
+    { name: "last page", match: api("/expanded-search/", { rows: "10", start: "9990" }), reply: results(Array.from({ length: 10 }, () => found(ID, "Ada", "Example")), 8_700_000) },
+  ], async ({ client }) => {
+    const result = await client.callTool({ name: "orcid_search", arguments: { query: "university", search_type: "keyword", count: 10, offset: 9990 } });
+    const d = data<SearchOutput>(result);
+    assert.equal(d.page.next, null);
+    assert.equal(d.capped, true);
+    assert.ok(textOf(result).includes("ORCID pages only to result 10,000"));
+    assert.ok(!textOf(result).includes("More results"));
+    const past = await client.callTool({ name: "orcid_search", arguments: { query: "university", offset: 10_000 } });
+    assert.equal(past.isError, true, "the schema refuses an offset ORCID would refuse");
+  });
+});
+
+test("a search that cannot be made is refused without asking ORCID; one ORCID cannot parse is explained and not retried", async () => {
+  await run([
+    {
+      name: "bad syntax",
+      match: api("/expanded-search/", { q: "family-name:(" }),
+      status: 500,
+      reply: { "developer-message": "org.apache.solr.search.SyntaxError: Cannot parse 'family-name:(': Encountered \"<EOF>\" at line 1, column 13.\nWas expecting one of: ..." },
+    },
+  ], async ({ client, calls }) => {
+    const notDoi = await client.callTool({ name: "orcid_search", arguments: { query: "not a doi", search_type: "doi" } });
+    assert.equal(notDoi.isError, true);
+    assert.match(textOf(notDoi), /"not a doi" is not a DOI/);
+    assert.equal(calls.length, 0);
+
+    const bad = await client.callTool({ name: "orcid_search", arguments: { query: "family-name:(", search_type: "advanced" } });
+    assert.equal(bad.isError, true);
+    assert.match(textOf(bad), /ORCID could not read the query: Cannot parse 'family-name:\(': Encountered "<EOF>" at line 1, column 13\. In search_type advanced the query is Solr syntax/);
+    assert.equal(calls.length, 1, "asking again would get the same answer");
+  });
+});
+
+// ---------- One person ----------
+
+const ADA = record(ID, {
+  credit: "Ada B. Example", biography: "Works on examples.", keywords: ["examples"], countries: ["US"],
+  identifiers: [["Scopus Author ID", "7000000000", "https://www.scopus.com/authid/detail.uri?authorId=7000000000"]],
+  links: [["Home page", "https://example.org/ada"]],
+  employment: [
+    { org: "Old Institute", role: "Fellow", start: "2010", end: "2015-06" },
+    { org: "Example University", role: "Professor", department: "Examples", start: "2015-08", city: "Evanston", country: "US", ror: "https://ror.org/000e0be47" },
+  ],
+  education: [{ org: "Example College", role: "PhD", start: "2004", end: "2009" }],
+  works: [
+    workGroup(workSummary({ code: 1, title: "Older article", date: "2019-02", doi: "10.1234/a" })),
+    workGroup(workSummary({ code: 2, title: "Newest preprint", date: "2024-06-01", type: "preprint", journal: null, doi: "10.1234/b" })),
+    workGroup(workSummary({ code: 3, title: "Undated talk", date: null, type: "lecture-speech", journal: null, doi: null })),
+    workGroup(workSummary({ code: 4, title: "Middle article", date: "2021", doi: "10.1234/d", source: "Crossref", displayIndex: "0" }), workSummary({ code: 5, title: "Middle article, as I titled it", date: "2021", doi: "10.1234/d", displayIndex: "1" })),
+  ],
+  fundings: [fundingGroup({ code: 9, title: "A study of examples", start: "2020-01", end: "2023-12", grants: [["EX-123", "https://example.gov/award/EX-123"]] })],
+  peerReviews: 2,
+});
+const adaRecord: Route = { name: "record", match: api(`/${ID}/record`), reply: ADA };
+
+test("a profile is read from one request, by an iD in any form, and a second tool reuses the record", async () => {
+  await run([adaRecord, anyBulk(ID)], async ({ client, calls }) => {
+    const result = await client.callTool({ name: "orcid_read_record", arguments: { orcid_id: `https://orcid.org/${ID}` } });
+    assert.notEqual(result.isError, true, textOf(result));
+    const text = textOf(result);
+    assert.ok(text.startsWith(`Name: Ada B. Example\nORCID iD: ${ID} (https://orcid.org/${ID})\nRegistered as: Ada Example`));
+    assert.ok(text.includes("Country: US"));
+    assert.ok(text.includes("Record last changed: 2026-11-14"));
+    assert.ok(text.includes("Biography:\nWorks on examples."));
+    assert.ok(text.includes("  - Scopus Author ID: 7000000000 (https://www.scopus.com/authid/detail.uri?authorId=7000000000)"));
+    assert.ok(text.includes("  - Home page: https://example.org/ada"));
+    assert.ok(text.includes("Employment (2):\n  - Example University (Evanston, US): Professor, Examples [since 2015-08] https://ror.org/000e0be47\n  - Old Institute: Fellow [2010 to 2015-06]"));
+    assert.ok(text.includes("Education (1):\n  - Example College: PhD [2004 to 2009]"));
+    assert.ok(text.includes("Works: 4 (orcid_read_works lists them)\nFunding: 1 (orcid_read_funding lists it)\nPeer reviews: 2"));
+    const d = data<RecordOutput>(result);
+    assert.equal(d.orcid, ID);
+    assert.deepEqual(d.counts, { works: 4, fundings: 1, peer_reviews: 2 });
+
+    const funding = await client.callTool({ name: "orcid_read_funding", arguments: { orcid_id: "0000000218250097" } });
+    assert.match(textOf(funding), new RegExp(`^Funding on the record of Ada B\\. Example \\(${ID}\\): 1 item, the most recently begun first\\.`));
+    assert.ok(textOf(funding).includes("1. A study of examples\n   Funder: Example Science Foundation (US)\n   Grant · 2020-01 to 2023-12\n   Grant number: EX-123\n   https://example.gov/award/EX-123\n   Added by: Example Funder Wizard"));
+    assert.equal(data<FundingListOutput>(funding).total, 1);
+
+    await client.callTool({ name: "orcid_read_works", arguments: { orcid_id: ID, details: false } });
+    assert.deepEqual(paths(calls), [`/${ID}/record`], "three tools, one request");
+  });
+});
+
+test("a record that shows nothing says that this is common, and its lists are empty without being errors", async () => {
+  await run([{ name: "bare record", match: api(`/${ID}/record`), reply: record(ID, { given: null, family: null }) }], async ({ client }) => {
+    const profile = await client.callTool({ name: "orcid_read_record", arguments: { orcid_id: ID } });
+    assert.notEqual(profile.isError, true);
+    assert.ok(textOf(profile).startsWith("Name: Name not public"));
+    assert.ok(textOf(profile).includes("Works: 0\nFunding: 0\nPeer reviews: 0"));
+    assert.ok(textOf(profile).includes("makes little or nothing public beyond the name. That is common"));
+    const works = await client.callTool({ name: "orcid_read_works", arguments: { orcid_id: ID } });
+    assert.equal(textOf(works), `No works are public on the record of ${ID}.`);
+    assert.equal(data<WorksOutput>(works).total_all, 0);
+    const funding = await client.callTool({ name: "orcid_read_funding", arguments: { orcid_id: ID } });
+    assert.equal(textOf(funding), `No funding is public on the record of ${ID}.`);
+    const exported = await client.callTool({ name: "orcid_export_ris", arguments: { orcid_id: ID } });
+    assert.equal(textOf(exported), `No works are public on the record of ${ID}.`);
+  });
+});
+
+test("a mistyped iD is caught before ORCID is asked; an iD ORCID does not know is said plainly", async () => {
+  await run([
+    { name: "unknown", match: api(`/${OTHER}/record`), status: 404, reply: refusal(9016, `404 Not Found: The resource was not found. Full validation error: ORCID iD ${OTHER} not found`) },
+  ], async ({ client, calls }) => {
+    for (const name of ["orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_bibtex"]) {
+      const mistyped = await client.callTool({ name, arguments: { orcid_id: "0000-0002-1825-0098" } });
+      assert.equal(mistyped.isError, true, name);
+      assert.match(textOf(mistyped), /is not a valid ORCID iD: its last character is a check on the rest/, name);
+    }
+    const notAnId = await client.callTool({ name: "orcid_read_record", arguments: { orcid_id: "Laurel Haak, Ronin" } });
+    assert.match(textOf(notAnId), /is not an ORCID iD\. An iD is sixteen characters/);
+    assert.equal(calls.length, 0);
+
+    const unknown = await client.callTool({ name: "orcid_read_record", arguments: { orcid_id: OTHER } });
+    assert.equal(unknown.isError, true);
+    assert.equal(textOf(unknown), `ORCID has no record of ORCID iD ${OTHER}.`);
+    assert.equal(calls.length, 1, "a 404 is not retried");
+  });
+});
+
+test("a retired duplicate is followed to the record that replaced it, and the reply says so", async () => {
+  await run([
+    {
+      name: "retired",
+      match: api(`/${OTHER}/record`),
+      status: 301,
+      reply: refusal(9007, `301 Moved Permanently: This account is deprecated. Please refer to account: https://orcid.org/${ID}. ORCID https://orcid.org/${OTHER}`),
+    },
+    adaRecord,
+    anyBulk(ID),
+  ], async ({ client, calls }) => {
+    const profile = await client.callTool({ name: "orcid_read_record", arguments: { orcid_id: OTHER } });
+    assert.notEqual(profile.isError, true, textOf(profile));
+    assert.ok(textOf(profile).startsWith(`${OTHER} is a retired duplicate; ORCID points to ${ID}, which is shown here.\n\nName: Ada B. Example`));
+    assert.equal(data<RecordOutput>(profile).orcid, ID);
+    assert.equal(data<RecordOutput>(profile).deprecated_id, OTHER);
+
+    const works = await client.callTool({ name: "orcid_read_works", arguments: { orcid_id: OTHER, count: 1 } });
+    assert.ok(textOf(works).startsWith(`${OTHER} is a retired duplicate`));
+    assert.equal(data<WorksOutput>(works).orcid, ID);
+    assert.deepEqual(paths(calls), [`/${OTHER}/record`, `/${ID}/record`, `/${ID}/works/2`], "the works are asked of the record that holds them");
+  });
+});
+
+test("a record sent in place of the one asked for is recognised by the iD it carries", async () => {
+  await run([{ name: "redirected", match: api(`/${OTHER}/record`), reply: ADA }], async ({ client }) => {
+    const profile = await client.callTool({ name: "orcid_read_record", arguments: { orcid_id: OTHER } });
+    assert.equal(data<RecordOutput>(profile).orcid, ID);
+    assert.equal(data<RecordOutput>(profile).deprecated_id, OTHER);
+  });
+});
+
+test("a record ORCID will not show is reported in ORCID's words", async () => {
+  await run([{ name: "locked", match: api(`/${ID}/record`), status: 409, reply: refusal(9018, "409 Conflict: The ORCID record is locked and cannot be edited. ORCID https://orcid.org/" + ID) }], async ({ client, calls }) => {
+    const result = await client.callTool({ name: "orcid_read_record", arguments: { orcid_id: ID } });
+    assert.equal(result.isError, true);
+    assert.match(textOf(result), new RegExp(`^ORCID will not show ORCID iD ${ID}: 409 Conflict: The ORCID record is locked`));
+    assert.equal(calls.length, 1);
+  });
+});
+
+// ---------- Works ----------
+
+test("works are listed newest first, one per group, and the page's works are read in full in one request", async () => {
+  const full: Route = {
+    name: "page in full",
+    match: api(`/${ID}/works/2,5`),
+    reply: bulk(
+      fullWork({ code: 2, title: "Newest preprint", date: "2024-06-01", type: "preprint", journal: null, doi: "10.1234/b", contributors: ["Ada B. Example", "Ben Sample", "C", "D", "E", "F", "G"], abstract: "What the preprint says." }),
+      fullWork({ code: 5, title: "Middle article, as I titled it", date: "2021", doi: "10.1234/d" }),
+    ),
+  };
+  await run([adaRecord, full], async ({ client, calls }) => {
+    const result = await client.callTool({ name: "orcid_read_works", arguments: { orcid_id: ID, count: 2 } });
+    assert.notEqual(result.isError, true, textOf(result));
+    const text = textOf(result);
+    assert.ok(text.startsWith(`Works on the record of Ada B. Example (${ID}): 4; showing 1–2, newest first.\nBy type: Journal article 2, Lecture or speech 1, Preprint 1. Years: 2019–2024.`), text);
+    assert.ok(text.includes("1 of these works names no contributors on the record, so none are shown for it."));
+    assert.ok(text.includes("1. Newest preprint\n   Ada B. Example, Ben Sample, C, D, E, and 2 more\n   Preprint · 2024-06-01\n   DOI: 10.1234/b\n   Full text via the reader's library (LibKey): https://libkey.io/10.1234/b\n   Abstract: What the preprint says.\n   put-code 2 · added by Ada Example"));
+    assert.ok(text.includes("2. Middle article, as I titled it\n   Journal article · 2021 · Journal of Examples\n   DOI: 10.1234/d"));
+    assert.ok(text.includes("More works: call again with offset=2."));
+
+    const d = data<WorksOutput>(result);
+    assert.deepEqual(d.page, { offset: 0, count: 2, rows: 2, total: 4, next: 2 });
+    assert.equal(d.total_all, 4);
+    assert.deepEqual(d.works.map(w => [w.put_code, w.detailed, w.versions, w.contributor_count]), [["2", true, 1, 7], ["5", true, 2, 0]]);
+    assert.deepEqual(d.years, { first: 2019, last: 2024 });
+    assert.equal(d.name, "Ada B. Example");
+
+    // The same page again asks ORCID for nothing: the record and the full works are kept
+    await client.callTool({ name: "orcid_read_works", arguments: { orcid_id: ID, count: 2 } });
+    assert.deepEqual(paths(calls), [`/${ID}/record`, `/${ID}/works/2,5`]);
+  });
+});
+
+test("works page, sort and filter without asking ORCID again; details off reads nothing more", async () => {
+  await run([adaRecord], async ({ client, calls }) => {
+    const call = async (args: Record<string, unknown>) => {
+      const r = await client.callTool({ name: "orcid_read_works", arguments: { orcid_id: ID, details: false, ...args } });
+      assert.notEqual(r.isError, true, textOf(r));
+      return r;
+    };
+    const order = async (args: Record<string, unknown>) => data<WorksOutput>(await call(args)).works.map(w => w.put_code).join("");
+    assert.equal(await order({}), "2513");
+    assert.equal(await order({ sort: "oldest" }), "1523");
+    assert.equal(await order({ sort: "title" }), "5213");
+    assert.equal(await order({ count: 2, offset: 2 }), "13");
+    assert.equal(await order({ work_type: "Journal-Article" }), "51");
+    assert.equal(await order({ year_from: "2020", year_to: 2021 }), "5", "a year given as text is read as a year");
+
+    const filtered = await call({ year_from: 2020 });
+    assert.ok(textOf(filtered).startsWith(`Works on the record of Ada B. Example (${ID}): 2 of 4 (2020 or later); showing 1–2, newest first.`));
+    assert.deepEqual(data<WorksOutput>(filtered).filters, ["2020 or later"]);
+    assert.equal(data<WorksOutput>(filtered).works[0].detailed, false);
+    assert.ok(!textOf(filtered).includes("names no contributors"), "a summary cannot say a work has none");
+
+    const none = await call({ work_type: "book" });
+    assert.ok(textOf(none).startsWith(`None of the 4 works on the record of Ada B. Example (${ID}) match: Book.`));
+    const pastEnd = await call({ offset: 50 });
+    assert.ok(textOf(pastEnd).startsWith("No works on this page (4 in all)."));
+
+    const backwards = await client.callTool({ name: "orcid_read_works", arguments: { orcid_id: ID, year_from: 2022, year_to: 2020 } });
+    assert.equal(backwards.isError, true);
+    assert.equal(textOf(backwards), "year_from (2022) is after year_to (2020).");
+    assert.deepEqual(paths(calls), [`/${ID}/record`]);
+  });
+});
+
+test("a work ORCID does not send in full keeps its summary", async () => {
+  await run([adaRecord, { name: "one of two", match: api(`/${ID}/works/2,5`), reply: bulk(fullWork({ code: 2, contributors: ["Ada Example"] })) }], async ({ client }) => {
+    const d = data<WorksOutput>(await client.callTool({ name: "orcid_read_works", arguments: { orcid_id: ID, count: 2 } }));
+    assert.deepEqual(d.works.map(w => [w.put_code, w.detailed]), [["2", true], ["5", false]]);
+    assert.equal(d.works[1].title, "Middle article, as I titled it");
+  });
+});
+
+// ---------- Exports ----------
+
+test("an export with no arguments is the list last shown, and asks ORCID for nothing more", async () => {
+  await run([adaRecord, anyBulk(ID)], async ({ client, calls }) => {
+    await client.callTool({ name: "orcid_read_works", arguments: { orcid_id: ID, count: 2 } });
+    const before = calls.length;
+    const ris = await client.callTool({ name: "orcid_export_ris", arguments: {} });
+    assert.notEqual(ris.isError, true, textOf(ris));
+    const d = data<ExportOutput>(ris);
+    assert.equal(d.records, 2);
+    assert.equal(d.orcid, ID);
+    assert.match(d.filename, new RegExp(`^orcid-${ID}-\\d{4}-\\d{2}-\\d{2}\\.ris$`));
+    assert.equal(d.mime_type, "application/x-research-info-systems");
+    assert.match(d.content, /^TY  - JOUR\nTI  - Example work 2\nAU  - Example, Ada\n/);
+    assert.equal((d.content.match(/^ER  - $/gm) ?? []).length, 2);
+    assert.match(textOf(ris), new RegExp(`^RIS export: 2 records from the record of ${ID}, as orcid-`));
+    assert.ok(textOf(ris).includes(d.content), "a short file is in the reply");
+    assert.equal(calls.length, before);
+  });
+});
+
+test("an export with nothing to go on says how to get something", async () => {
+  await run([], async ({ client }) => {
+    const nothing = await client.callTool({ name: "orcid_export_bibtex", arguments: {} });
+    assert.notEqual(nothing.isError, true);
+    assert.equal(textOf(nothing), "Nothing to export. List a person's works with orcid_read_works first, or pass orcid_id.");
+    assert.equal(data<ExportOutput>(nothing).records, 0);
+    const codesAlone = await client.callTool({ name: "orcid_export_ris", arguments: { put_codes: [1] } });
+    assert.equal(codesAlone.isError, true);
+    assert.match(textOf(codesAlone), /pass orcid_id with them/);
+  });
+});
+
+test("works named by put-code are exported in the order named; one not on the record is reported; repeats go", async () => {
+  await run([adaRecord, anyBulk(ID, code => ({ code, title: `The DNA of example ${code}`, date: "2021-05", doi: `10.1234/x${code}`, contributors: ["Ada B. Example", "José García"] }))], async ({ client, calls }) => {
+    const bib = await client.callTool({ name: "orcid_export_bibtex", arguments: { orcid_id: ID, put_codes: ["5", 1, 777, "5"], taken_keys: ["Example2021Dna"], include_abstracts: false } });
+    assert.notEqual(bib.isError, true, textOf(bib));
+    const d = data<ExportOutput>(bib);
+    assert.equal(d.records, 2);
+    assert.equal(d.duplicates_removed, 1);
+    assert.deepEqual(d.not_found, ["777"]);
+    assert.equal(d.abstracts, false);
+    assert.match(d.filename, /\.bib$/);
+    assert.deepEqual([...d.content.matchAll(/^@(\w+)\{([^,]+),/gm)].map(m => [m[1], m[2]]), [["article", "Example2021Dnaa"], ["article", "Example2021Dnab"]], "keys avoid the one in use, and each other");
+    assert.ok(d.content.includes("  title = {The {DNA} of example 5},"));
+    assert.ok(d.content.includes("  author = {Example, Ada B. and Garc{\\'\\i}a, Jos{\\'e}},"));
+    const text = textOf(bib);
+    assert.ok(text.includes("1 repeated record removed."));
+    assert.ok(text.includes(`Not on the record of ${ID}, so not in the file: put-code 777.`));
+    assert.ok(text.includes("Abstracts left out."));
+    assert.deepEqual(paths(calls), [`/${ID}/record`, `/${ID}/works/5,1`]);
+
+    // Put-codes alone now refer to the record just used... only once a list has been shown
+    await client.callTool({ name: "orcid_read_works", arguments: { orcid_id: ID, count: 1 } });
+    const again = await client.callTool({ name: "orcid_export_ris", arguments: { put_codes: [1], include_file: false } });
+    assert.equal(data<ExportOutput>(again).records, 1);
+    assert.ok(textOf(again).includes("The file is not repeated here"));
+    assert.ok(!textOf(again).includes("TY  -"));
+
+    const onlyMissing = await client.callTool({ name: "orcid_export_ris", arguments: { orcid_id: ID, put_codes: [777] } });
+    assert.equal(textOf(onlyMissing), `Not on the record of ${ID}, so not in the file: put-code 777.`);
+  });
+});
+
+test("a whole record is exported newest first, a hundred works to a request, up to the limit", async () => {
+  const many = record(ID, { works: Array.from({ length: EXPORT_MAX_WORKS + 5 }, (_v, i) => workGroup(workSummary({ code: i + 1, date: String(1800 + i), doi: null }))) });
+  await run([{ name: "big record", match: api(`/${ID}/record`), reply: many }, anyBulk(ID, code => ({ code, date: String(1799 + code), doi: null }))], async ({ client, calls }) => {
+    const ris = await client.callTool({ name: "orcid_export_ris", arguments: { orcid_id: ID } });
+    assert.notEqual(ris.isError, true, textOf(ris));
+    const d = data<ExportOutput>(ris);
+    assert.equal(d.records, EXPORT_MAX_WORKS);
+    assert.match(d.content, /^TY  - JOUR\nTI  - Example work 205\n/, "the newest is first");
+    assert.ok(!d.content.includes("TI  - Example work 5\n"), "the five oldest are left out");
+    const text = textOf(ris);
+    assert.ok(text.includes("The record holds 5 more: one export holds 200, the newest."));
+    assert.ok(text.includes("200 records have no authors: the ORCID record names none for them."));
+    assert.ok(text.includes("The file is not repeated here because it is long."));
+    assert.equal(calls.length, 3, "the record, then two requests of a hundred works");
+    assert.equal(decodeURIComponent(calls[1].url.pathname).split("/works/")[1].split(",").length, 100);
+  });
+});
+
+// ---------- Credentials, pacing and failures ----------
+
+const CREDENTIALS = { ORCID_CLIENT_ID: "APP-EXAMPLE0000000", ORCID_CLIENT_SECRET: "example-secret" };
+const search: Route = { name: "search", match: api("/expanded-search/"), reply: results([found(ID, "Ada", "Example")]) };
+
+test("with credentials, a token is asked for once and sent with every request", async () => {
+  await run([{ name: "token", match: tokenRequest(), reply: { access_token: "token-123", token_type: "bearer", scope: "/read-public" } }, search], async ({ client, calls }) => {
+    await client.callTool({ name: "orcid_search", arguments: { query: "Ada Example" } });
+    await client.callTool({ name: "orcid_search", arguments: { query: "Ada Sample" } });
+    assert.deepEqual(calls.map(c => c.method), ["POST", "GET", "GET"]);
+    const sent = new URLSearchParams(calls[0].body);
+    assert.deepEqual(Object.fromEntries(sent), { client_id: "APP-EXAMPLE0000000", client_secret: "example-secret", grant_type: "client_credentials", scope: "/read-public" });
+    assert.equal(calls[0].url.search, "", "the secret is in the body, not the address");
+    assert.equal(calls[1].headers.Authorization, "Bearer token-123");
+    assert.equal(calls[2].headers.Authorization, "Bearer token-123");
+  }, CREDENTIALS);
+});
+
+test("credentials ORCID refuses are tried once, and the search goes ahead without them", async () => {
+  const errors: string[] = [];
+  const realError = console.error;
+  console.error = (...args: unknown[]) => { errors.push(args.join(" ")); };
+  try {
+    await run([{ name: "token refused", match: tokenRequest(), status: 401, reply: { error: "invalid_client", error_description: "Client not found" } }, search], async ({ client, calls }) => {
+      const first = await client.callTool({ name: "orcid_search", arguments: { query: "Ada Example" } });
+      assert.notEqual(first.isError, true, textOf(first));
+      await client.callTool({ name: "orcid_search", arguments: { query: "Ada Sample" } });
+      assert.deepEqual(calls.map(c => c.method), ["POST", "GET", "GET"]);
+      assert.equal(calls[1].headers.Authorization, undefined);
+    }, CREDENTIALS);
+  } finally {
+    console.error = realError;
+  }
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /did not accept ORCID_CLIENT_ID and ORCID_CLIENT_SECRET \(HTTP 401\)/);
+  assert.ok(!errors[0].includes("example-secret") && !errors[0].includes("APP-EXAMPLE"), "the warning does not repeat the credentials");
+});
+
+test("a token ORCID stops accepting is dropped and the request sent again without it", async () => {
+  const realError = console.error;
+  console.error = () => undefined;
+  try {
+    await run([
+      { name: "token", match: tokenRequest(), reply: { access_token: "stale" } },
+      { name: "with the stale token", match: call => call.headers.Authorization === "Bearer stale", status: 401, reply: { error: "invalid_token" } },
+      search,
+    ], async ({ client, calls }) => {
+      const result = await client.callTool({ name: "orcid_search", arguments: { query: "Ada Example" } });
+      assert.notEqual(result.isError, true, textOf(result));
+      assert.deepEqual(calls.map(c => [c.method, c.headers.Authorization]), [["POST", undefined], ["GET", "Bearer stale"], ["GET", undefined]]);
+    }, CREDENTIALS);
+  } finally {
+    console.error = realError;
+  }
+});
+
+test("one credential without the other is no credential", async () => {
+  await run([search], async ({ client, calls }) => {
+    await client.callTool({ name: "orcid_search", arguments: { query: "Ada Example" } });
+    assert.deepEqual(calls.map(c => c.method), ["GET"]);
+  }, { ORCID_CLIENT_ID: "APP-EXAMPLE0000000" });
+});
+
+test("a busy ORCID is asked again; one that stays busy, or has no allowance left, is reported", async () => {
+  await run([{ ...search, status: [503, 503, 200] }], async ({ client, calls }) => {
+    const result = await client.callTool({ name: "orcid_search", arguments: { query: "Ada Example" } });
+    assert.notEqual(result.isError, true, textOf(result));
+    assert.equal(calls.length, 3);
+  });
+  await run([{ ...search, status: 503, reply: "<html>Service Unavailable</html>" }], async ({ client, calls }) => {
+    const result = await client.callTool({ name: "orcid_search", arguments: { query: "Ada Example" } });
+    assert.equal(result.isError, true);
+    assert.equal(textOf(result), "ORCID is not answering at the moment (HTTP 503). Try again shortly.");
+    assert.equal(calls.length, 4, "three more tries, then it gives up");
+  });
+  await run([{ ...search, status: 429, reply: "" }], async ({ client }) => {
+    const result = await client.callTool({ name: "orcid_search", arguments: { query: "Ada Example" } });
+    assert.match(textOf(result), /day's allowance is used up.*ORCID_CLIENT_ID and ORCID_CLIENT_SECRET.*100,000/);
+  });
+  await run([{ ...search, reply: "<html>not JSON</html>" }], async ({ client }) => {
+    const result = await client.callTool({ name: "orcid_search", arguments: { query: "Ada Example" } });
+    assert.equal(result.isError, true);
+    assert.match(textOf(result), /not the JSON ORCID sends/);
+  });
+});
+
+test("a dropped connection is tried again; one that stays down is reported with its cause", async () => {
+  await run([{ ...search, drops: 2 }], async ({ client, calls }) => {
+    const result = await client.callTool({ name: "orcid_search", arguments: { query: "Ada Example" } });
+    assert.notEqual(result.isError, true, textOf(result));
+    assert.equal(calls.length, 3);
+  });
+  await run([{ ...search, drops: 99 }], async ({ client, calls }) => {
+    const result = await client.callTool({ name: "orcid_search", arguments: { query: "Ada Example" } });
+    assert.equal(result.isError, true);
+    assert.equal(textOf(result), "Could not reach ORCID (read ECONNRESET). Check the network connection and try again.");
+    assert.equal(calls.length, 4);
+  });
+});
+
+test("arguments outside what a tool takes are refused before ORCID is asked", async () => {
+  await run([], async ({ client, calls }) => {
+    for (const [name, args] of [
+      ["orcid_search", { query: "" }],
+      ["orcid_search", { query: "x", count: 101 }],
+      ["orcid_search", { query: "x", search_type: "title" }],
+      ["orcid_read_works", { orcid_id: ID, sort: "cited" }],
+      ["orcid_read_works", { orcid_id: ID, count: 0 }],
+      ["orcid_export_ris", { orcid_id: ID, put_codes: [] }],
+      ["orcid_export_ris", { orcid_id: ID, put_codes: ["abc"] }],
+      ["orcid_export_ris", { orcid_id: ID, put_codes: Array.from({ length: EXPORT_MAX_WORKS + 1 }, (_v, i) => i + 1) }],
+    ] as const) {
+      const result = await client.callTool({ name, arguments: args }).catch((e: unknown) => ({ isError: true, content: [{ type: "text", text: String(e) }] }));
+      assert.equal(result.isError, true, `${name} ${JSON.stringify(args).slice(0, 60)}`);
+    }
+    assert.equal(calls.length, 0);
+  });
+});

@@ -1,0 +1,53 @@
+{
+  "name": "orcid-mcp-app",
+  "version": "0.1.0",
+  "description": "ORCID MCP App: find researchers in the ORCID registry, read their profiles, works and funding, and export works as RIS or BibTeX, with interactive views",
+  "type": "module",
+  "main": "dist/server/index.js",
+  "bin": {
+    "orcid-mcp-app": "dist/server/index.js"
+  },
+  "scripts": {
+    "typecheck:ui": "tsc -p tsconfig.ui.json",
+    "typecheck:test": "tsc -p tsconfig.test.json",
+    "build:server": "tsc -p tsconfig.json",
+    "build:ui": "tsx scripts/build-ui.ts",
+    "build": "npm run typecheck:ui && npm run build:server && npm run build:ui",
+    "test": "tsx --test test/*.test.ts test/integration/*.test.ts",
+    "test:live": "tsx --test test/live/*.test.ts",
+    "start": "node dist/server/index.js",
+    "dev": "concurrently --raw \"tsc -p tsconfig.json --watch\" \"tsx scripts/build-ui.ts --watch\"",
+    "preview": "tsx scripts/preview.ts"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-app",
+    "orcid",
+    "researchers",
+    "scholarly",
+    "citations"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "express": "^5.3.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "concurrently": "^10.0.7",
+    "preact": "^11.2.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}
