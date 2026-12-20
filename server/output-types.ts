@@ -1,12 +1,13 @@
 // The shapes the tools return as structured content, and the views read.
 // Nothing here is ORCID's own format: every field is one the app has already
 // tidied, so a view never has to know how ORCID nests a date or a name.
-import type { AFFILIATION_KINDS, EXPERT_SORTS, INSTITUTION_WHEN, SEARCH_TYPES, TOPIC_FIELDS, WORK_SORTS } from "./constants.js";
+import type { AFFILIATION_KINDS, EXPERT_RANKS, EXPERT_SORTS, INSTITUTION_WHEN, SEARCH_TYPES, TOPIC_FIELDS, WORK_SORTS } from "./constants.js";
 
 export type SearchType = (typeof SEARCH_TYPES)[number];
 export type TopicField = (typeof TOPIC_FIELDS)[number];
 export type InstitutionWhen = (typeof INSTITUTION_WHEN)[number];
 export type ExpertSort = (typeof EXPERT_SORTS)[number];
+export type ExpertRank = (typeof EXPERT_RANKS)[number];
 export type WorkSort = (typeof WORK_SORTS)[number];
 export type AffiliationKind = (typeof AFFILIATION_KINDS)[number];
 
@@ -84,9 +85,88 @@ export interface ExpertsOutput {
   /** Anything about how the search was read that the reader should know */
   notes: string[];
   solr_query: string;
+  /** With screening, the page of people who passed it; without, the page of ORCID's results */
   page: OffsetPage;
   capped: boolean;
-  people: PersonOutput[];
+  people: ExpertPerson[];
+  /** How the candidates' records were read, filtered and ranked; null when they were not */
+  screening: ScreeningSummary | null;
+}
+
+/** A position someone holds now: an employment on their record with no end date, or one still to end */
+export interface CurrentPosition {
+  organization: string;
+  department: string | null;
+  role: string | null;
+  /** Two-letter code */
+  country: string | null;
+  /** "2019-08-01", "2019-08" or "2019" */
+  start: string | null;
+}
+
+/** A work whose title matched the topic */
+export interface MatchedWork {
+  title: string;
+  year: number | null;
+  type_label: string;
+  url: string | null;
+}
+
+export interface YearCount {
+  year: number;
+  count: number;
+}
+
+/** What reading one candidate's record found */
+export interface PersonScreening {
+  /** Works on the record, each counted once however many sources list it */
+  works: number;
+  /** Works whose title matches the topic or a synonym, in any year */
+  matching_works: number;
+  /** Matching works published in the years asked for; null when none were */
+  in_range: number | null;
+  /** Matching works from this year and the four before */
+  recent_matching_works: number;
+  first_year: number | null;
+  last_year: number | null;
+  /** Matching works with a year, counted by year, oldest first */
+  by_year: YearCount[];
+  /** The most recent matching works */
+  matching_titles: MatchedWork[];
+  positions: CurrentPosition[];
+}
+
+export interface ExpertPerson extends PersonOutput {
+  /** Null when the records were not read */
+  screening: PersonScreening | null;
+}
+
+export interface ScreeningSummary {
+  rank_by: ExpertRank;
+  published_since: number | null;
+  published_until: number | null;
+  /** Matching works a person needed, in the years asked for when there were any */
+  min_matching_works: number;
+  countries: { code: string; name: string }[];
+  departments: string[];
+  roles: string[];
+  /** The first year counted as recent */
+  recent_from: number;
+  /** Most candidates read */
+  limit: number;
+  /** Everyone ORCID's search found */
+  candidates: number;
+  /** Candidates whose records were read */
+  screened: number;
+  /** Candidates whose records could not be read: left out */
+  unreadable: number;
+  passed: number;
+  /** Why the others were left out, the first reason for each */
+  excluded: { reason: string; count: number }[];
+  /** True when every candidate was read */
+  complete: boolean;
+  /** The screening as a reader would say it, e.g. "with at least 2 matching works from 2020 on" */
+  filters: string[];
 }
 
 // ---------- A record ----------

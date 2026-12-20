@@ -22,6 +22,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type {
+  CurrentPosition, ExpertPerson, PersonScreening,
   AffiliationOutput, ExpertsOutput, ExportOutput, FundingListOutput, FundingOutput, OrganizationOutput, PersonOutput, RecordOutput, SearchOutput, WorkOutput, WorksOutput,
 } from "../server/output-types.js";
 import { AFFILIATION_LABELS } from "../server/constants.js";
@@ -215,7 +216,49 @@ const experts: ExpertsOutput = {
   solr_query: '((work-titles:("scoping review" OR "evidence synthesis") OR keyword:("scoping review" OR "evidence synthesis") OR biography:("scoping review" OR "evidence synthesis") OR funding-titles:("scoping review" OR "evidence synthesis"))) AND current-institution-affiliation-name:"University of Examples" AND funding-titles:[* TO *] AND profile-last-modified-date:[2025-01-01T00:00:00Z TO NOW]',
   page: { offset: 0, count: people.length, rows: 25, total: 94, next: 25 },
   capped: false,
-  people,
+  people: people.map(p => ({ ...p, screening: null })),
+  screening: null,
+};
+
+const screening = (matched: [number, number][], works: number, positions: CurrentPosition[], titles: string[]): PersonScreening => {
+  const byYear = matched.map(([year, count]) => ({ year, count }));
+  const total = byYear.reduce((n, y) => n + y.count, 0);
+  return {
+    works,
+    matching_works: total,
+    in_range: byYear.filter(y => y.year >= 2021).reduce((n, y) => n + y.count, 0),
+    recent_matching_works: byYear.filter(y => y.year >= 2022).reduce((n, y) => n + y.count, 0),
+    first_year: byYear[0]?.year ?? null,
+    last_year: byYear.at(-1)?.year ?? null,
+    by_year: byYear,
+    matching_titles: titles.map((title, i) => ({ title, year: byYear.at(-1 - Math.min(i, byYear.length - 1))?.year ?? null, type_label: "Journal article", url: i === 0 ? "https://doi.org/10.5555/preview.1" : null })),
+    positions,
+  };
+};
+
+const screenedPeople: ExpertPerson[] = [
+  { ...people[0], screening: screening([[2016, 1], [2018, 2], [2019, 3], [2020, 2], [2021, 4], [2022, 3], [2023, 6], [2024, 2], [2025, 3], [2026, 2]], 64,
+    [{ organization: "University of Examples", department: "Health Sciences Library", role: "Evidence Synthesis Librarian", country: "US", start: "2019-08" }],
+    ["Searching for qualitative evidence: a scoping review of methods", "Evidence synthesis services in academic libraries", "A scoping review of search filter validation"]) },
+  { ...people[3], screening: screening([[2021, 1], [2023, 3], [2024, 4], [2025, 2]], 23,
+    [{ organization: "University of Examples", department: "Department of Preventive Medicine", role: "Associate Professor", country: "US", start: "2021" }, { organization: "Preview Data Laboratory", department: null, role: "Affiliate", country: "GB", start: null }],
+    ["Placeholder outcomes in sample trials: a scoping review", "Evidence synthesis for made-up interventions"]) },
+  { ...people[4], screening: screening([[2022, 1]], 7, [], ["Mapping preview data: a scoping review"]) },
+];
+
+const screenedExperts: ExpertsOutput = {
+  ...experts,
+  has_funding: false,
+  active_since: null,
+  filters: ["currently at University of Examples"],
+  solr_query: '((work-titles:("scoping review" OR "evidence synthesis") OR keyword:("scoping review" OR "evidence synthesis") OR biography:("scoping review" OR "evidence synthesis") OR funding-titles:("scoping review" OR "evidence synthesis"))) AND current-institution-affiliation-name:"University of Examples"',
+  page: { offset: 0, count: screenedPeople.length, rows: 25, total: 61, next: 25 },
+  people: screenedPeople,
+  screening: {
+    rank_by: "matching_works", published_since: 2021, published_until: null, min_matching_works: 1, countries: [], departments: [], roles: [],
+    recent_from: 2022, limit: 100, candidates: 508, screened: 99, unreadable: 1, passed: 61,
+    excluded: [{ reason: "no matching work from 2021 on", count: 38 }], complete: false, filters: ["with a matching work from 2021 on"],
+  },
 };
 
 const exported = (format: "ris" | "bibtex"): ExportOutput => {
@@ -240,6 +283,16 @@ const PAGES: Record<string, { view: string; data: object }> = {
     } satisfies ExpertsOutput,
   },
   "experts-empty": { view: "find-experts", data: { ...experts, page: { offset: 0, count: 0, rows: 25, total: 0, next: null }, people: [] } satisfies ExpertsOutput },
+  "experts-screened": { view: "find-experts", data: screenedExperts },
+  "experts-screened-none": {
+    view: "find-experts",
+    data: {
+      ...screenedExperts, page: { offset: 0, count: 0, rows: 25, total: 0, next: null }, people: [],
+      screening: { ...screenedExperts.screening!, rank_by: "relevance", published_since: null, min_matching_works: 0, countries: [{ code: "CA", name: "Canada" }], roles: ["librarian"], passed: 0, complete: true, candidates: 42, screened: 42, unreadable: 0,
+        excluded: [{ reason: "no current position in the country, department or role asked for", count: 35 }, { reason: "no current position on the record", count: 7 }],
+        filters: ["working now in Canada", "with a role named “librarian”"] },
+    } satisfies ExpertsOutput,
+  },
   record: { view: "record", data: record },
   "record-bare": { view: "record", data: bare },
   "record-retired": { view: "record", data: { ...record, deprecated_id: iD(9) } satisfies RecordOutput },

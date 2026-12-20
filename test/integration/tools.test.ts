@@ -233,6 +233,88 @@ test("a topic search finding nobody suggests what to loosen; one that cannot be 
   });
 });
 
+const THIRD = "0000-0003-0000-0011";
+const activitiesOf = (orcid: string, spec: Parameters<typeof record>[1]) => record(orcid, spec)["activities-summary"];
+
+test("screening reads the candidates' records, keeps those who pass and ranks them by matching works", async () => {
+  await run([
+    { name: "candidates", match: api("/expanded-search/", { rows: "100", start: "0" }), reply: results([found(OTHER, "Bea", "Sample"), found(ID, "Ada", "Example"), found(THIRD, "Cy", "Unread")], 3) },
+    {
+      name: "ada",
+      match: api(`/${ID}/activities`),
+      reply: activitiesOf(ID, {
+        works: [
+          workGroup(workSummary({ code: 1, title: "A scoping review of examples", date: "2019" })),
+          workGroup(workSummary({ code: 2, title: "Scoping reviews in practice", date: "2023" })),
+          workGroup(workSummary({ code: 3, title: "Another scoping review", date: "2024" })),
+          workGroup(workSummary({ code: 4, title: "Something else", date: "2024" })),
+        ],
+        employment: [{ org: "Example University", role: "Evidence Synthesis Librarian", department: "Health Sciences Library", start: "2019", country: "US" }],
+      }),
+    },
+    {
+      name: "bea",
+      match: api(`/${OTHER}/activities`),
+      reply: activitiesOf(OTHER, {
+        works: [workGroup(workSummary({ code: 5, title: "Scoping review of samples", date: "2018" }))],
+        employment: [{ org: "Mockford College", role: "Professor", start: "2010", country: "CA" }, { org: "Old Place", role: "Lecturer", start: "2001", end: "2009", country: "US" }],
+      }),
+    },
+    { name: "unread", match: api(`/${THIRD}/activities`), status: 404, reply: refusal(9016, "Not found") },
+  ], async ({ client, calls }) => {
+    const result = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "scoping review", search_in: ["titles"], rank_by: "matching_works", published_since: 2020 } });
+    const text = textOf(result);
+    assert.notEqual(result.isError, true, text);
+    assert.match(text, /^ORCID experts: 1 of the 2 candidates read passed; showing 1–1, most matching works first\./);
+    assert.ok(text.includes("Screening: read the records of 2 of 3 candidates; 1 could not be read and is left out."));
+    assert.ok(text.includes("Kept only people with a matching work from 2020 on."));
+    assert.ok(text.includes("Left out: 1 with no matching work from 2020 on."));
+    assert.ok(text.includes("1. Ada Example — 0000-0002-1825-0097"));
+    assert.match(text, /Matching works: 3 of 4, 2019–2024; \d+ since \d{4}; 2 since 2020/);
+    assert.ok(text.includes("Now: Evidence Synthesis Librarian, Health Sciences Library, Example University (United States)"));
+    assert.ok(text.includes("Matching titles: “Another scoping review” (2024); “Scoping reviews in practice” (2023); “A scoping review of examples” (2019)"));
+    assert.ok(text.includes("Matching works are counted from the titles of each person's works"));
+    const d = data<ExpertsOutput>(result);
+    assert.equal(d.page.total, 1);
+    assert.equal(d.people[0].screening?.matching_works, 3);
+    assert.equal(d.people[0].screening?.in_range, 2);
+    assert.deepEqual(d.people[0].screening?.by_year, [{ year: 2019, count: 1 }, { year: 2023, count: 1 }, { year: 2024, count: 1 }]);
+    assert.equal(d.screening?.complete, true);
+    assert.equal(d.screening?.unreadable, 1);
+    const read = calls.length;
+
+    // Another filter on the same search reuses the records already read
+    const canada = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "scoping review", search_in: ["titles"], countries: ["Canada"], roles: ["prof"] } });
+    assert.equal(calls.length, read, "no request goes to ORCID");
+    const c = data<ExpertsOutput>(canada);
+    assert.deepEqual(c.people.map(p => p.orcid), [OTHER]);
+    assert.deepEqual(c.screening?.countries, [{ code: "CA", name: "Canada" }]);
+    assert.ok(textOf(canada).includes("Left out: 1 with no current position in the country, department or role asked for."));
+    assert.ok(textOf(canada).includes("Now: Professor, Mockford College (Canada)"), "a past position is not current");
+
+    const nobody = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "scoping review", search_in: ["titles"], min_matching_works: 5 } });
+    assert.match(textOf(nobody), /^None of the 2 candidates read passed the screening\./);
+  });
+});
+
+test("screening that cannot be done never reaches ORCID; without screening, nothing extra is read", async () => {
+  await run([
+    { name: "search", match: api("/expanded-search/", { rows: "25" }), reply: results([found(ID, "Ada", "Example")], 1) },
+  ], async ({ client, calls }) => {
+    const bad = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "scoping review", published_since: 2025, published_until: 2020 } });
+    assert.equal(bad.isError, true);
+    assert.match(textOf(bad), /published_since \(2025\) is after published_until \(2020\)/);
+    const nowhere = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "scoping review", countries: ["Atlantis"] } });
+    assert.match(textOf(nowhere), /Not a country this app knows: "Atlantis"/);
+    assert.equal(calls.length, 0);
+
+    const plain = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "scoping review" } });
+    assert.equal(calls.length, 1, "one search, no records");
+    assert.equal(data<ExpertsOutput>(plain).screening, null);
+    assert.equal(data<ExpertsOutput>(plain).people[0].screening, null);
+  });
+});
+
 // ---------- One person ----------
 
 const ADA = record(ID, {

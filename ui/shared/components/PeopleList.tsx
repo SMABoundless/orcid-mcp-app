@@ -14,7 +14,7 @@ const SHOWN_ORGS = 6;
 
 type Panel = "profile" | "works";
 
-function PersonCard({ person, ctx }: { person: PersonOutput; ctx: ShellContext }) {
+function PersonCard({ person, ctx, extra }: { person: PersonOutput; ctx: ShellContext; extra?: ComponentChildren }) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [allOrgs, setAllOrgs] = useState(false);
   const profile = useLoader<RecordOutput>(ctx, "orcid_read_record");
@@ -56,6 +56,7 @@ function PersonCard({ person, ctx }: { person: PersonOutput; ctx: ShellContext }
         <p class="alt-names">No organisations on the record</p>
       )}
       {person.emails.length > 0 && <p class="alt-names">{person.emails.join("; ")}</p>}
+      {extra}
       {can && (
         <div class="metric-row">
           <button type="button" class={`link-button text-link${panel === "profile" ? " is-open" : ""}`} aria-expanded={panel === "profile"} onClick={() => open("profile")}>
@@ -96,20 +97,24 @@ const WHAT: Record<SearchOutput["search_type"], string> = {
   advanced: "Advanced search",
 };
 
-interface PeopleResultsProps {
+interface PeopleResultsProps<P extends PersonOutput> {
   page: OffsetPage;
   capped: boolean;
-  people: PersonOutput[];
+  people: P[];
   solrQuery: string;
   ctx: ShellContext;
   /** The heading's subtitle: what was searched for */
   subtitle: ComponentChildren;
   /** Shown above the list, e.g. a warning that many people share a name */
   notice?: ComponentChildren;
+  /** What an empty first page says, in place of "No researchers found." */
+  empty?: string;
+  /** More to show on a person's card, under their organisations */
+  extra?: (person: P) => ComponentChildren;
 }
 
 /** A page of researchers, each card able to open the person's profile or works in place. Shared by the name and topic searches. */
-export function PeopleResults({ page, capped, people, solrQuery, ctx, subtitle, notice }: PeopleResultsProps) {
+export function PeopleResults<P extends PersonOutput>({ page, capped, people, solrQuery, ctx, subtitle, notice, empty, extra }: PeopleResultsProps<P>) {
   const total = page.total;
   return (
     <div class="results-container">
@@ -121,13 +126,13 @@ export function PeopleResults({ page, capped, people, solrQuery, ctx, subtitle, 
       {notice}
       {people.length === 0 ? (
         <div class="empty-state">
-          <p>{page.offset > 0 ? "No researchers on this page." : "No researchers found."}</p>
+          <p>{page.offset > 0 ? "No researchers on this page." : empty ?? "No researchers found."}</p>
         </div>
       ) : (
         <ol class="results-list numbered-list" start={page.offset + 1}>
           {people.map((p) => (
             <li key={p.orcid} class="numbered-item">
-              <PersonCard person={p} ctx={ctx} />
+              <PersonCard person={p} ctx={ctx} extra={extra?.(p)} />
             </li>
           ))}
         </ol>

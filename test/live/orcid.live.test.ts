@@ -46,6 +46,24 @@ test("a topic finds far more people in work titles than in keywords, and an inst
   assert.ok(here.people.every(p => p.institutions.some(i => /northwestern/i.test(i))), "everyone listed has the institution on their record");
 });
 
+test("screening reads the first candidates' records, ranks by matching works and filters by year and country", async () => {
+  const args = { topic: "scoping review", search_in: ["titles"], institution: "Northwestern University", screen_limit: 20, count: 20 };
+  const ranked = await call<ExpertsOutput>("orcid_find_experts", { ...args, rank_by: "matching_works", published_since: 2020 });
+  const s = ranked.screening!;
+  assert.ok(s.screened + s.unreadable <= 20 && s.screened > 10, "about screen_limit records were read");
+  assert.ok(ranked.people.length > 0);
+  const counts = ranked.people.map(p => p.screening!.in_range!);
+  assert.deepEqual(counts, [...counts].sort((a, b) => b - a), "most matching works first");
+  assert.ok(ranked.people.every(p => p.screening!.by_year.some(y => y.year >= 2020)), "everyone has a matching work since 2020");
+  assert.ok(ranked.people.some(p => p.screening!.matching_titles.some(w => /scoping\W+reviews?/i.test(w.title))), "matching titles hold the topic (a subtitle may hold it instead)");
+
+  // The same search with another filter reuses the records read: it comes back at once
+  const started = Date.now();
+  const us = await call<ExpertsOutput>("orcid_find_experts", { ...args, countries: ["United States"] });
+  assert.ok(Date.now() - started < 2000, "no records read again");
+  assert.ok(us.people.every(p => p.screening!.positions.some(q => q.country === "US")));
+});
+
 test("an iD typed into a name search finds that record", async () => {
   const d = await call<SearchOutput>("orcid_search", { query: `https://orcid.org/${CARBERRY}` });
   assert.deepEqual(d.people.map(p => p.orcid), [CARBERRY]);

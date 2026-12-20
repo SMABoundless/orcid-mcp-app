@@ -10,6 +10,7 @@ import { checkCharacter, InputError, looksLikeOrcid, normalizeDoi, readOrcid } f
 import { toPerson } from "../server/services/people.js";
 import { affiliationQuery, buildExpertQuery, buildQuery, escapeWord, nameQuery, nameWords, phrase, readDay, readIssn, topicTerm, type ExpertQueryInput } from "../server/services/query.js";
 import { affiliationSections, displayName, primaryOf, toRecord } from "../server/services/records.js";
+import { countryName, currentPositions, readCountry, screenActivities, screenProblem, titleMatcher } from "../server/services/screen.js";
 import { cut, paragraphs, plainText } from "../server/services/text.js";
 import {
   bibtexFields, bibtexNames, filterWords, filterWorks, forList, pageOf, sortWorks, summaryWorks, toWork, typeCounts, typeLabel, untex, yearSpan, type WorkRecord,
@@ -706,8 +707,89 @@ test("a folded topic search says the topic, the institution and what came back",
   const page = (offset: number, count: number, total: number, next: number | null) => ({ offset, count, rows: 25, total, next });
   const d = (over: Partial<ExpertsOutput>): ExpertsOutput => ({
     topic: "scoping review", synonyms: [], also_require: [], search_in: ["titles"], institution: null, institution_when: "current", exclude_institution: null,
-    has_funding: false, reviews_for: null, active_since: null, sort: "relevance", filters: [], notes: [], solr_query: "", page: page(0, 25, 395, 25), capped: false, people: [], ...over,
+    has_funding: false, reviews_for: null, active_since: null, sort: "relevance", filters: [], notes: [], solr_query: "", page: page(0, 25, 395, 25), capped: false, people: [], screening: null, ...over,
   });
   assert.deepEqual(summarize("orcid_find_experts", d({})), { title: "Experts: scoping review", facts: ["395 researchers", "showing 1–25"], alerts: [] });
   assert.deepEqual(summarize("orcid_find_experts", d({ institution: "Northwestern University", page: page(0, 0, 0, null) })), { title: "Experts: scoping review at Northwestern University", facts: [], alerts: [{ tone: "warn", text: "Nothing found" }] });
+  const screening = {
+    rank_by: "matching_works", published_since: null, published_until: null, min_matching_works: 0, countries: [], departments: [], roles: [], recent_from: 2022,
+    limit: 100, candidates: 508, screened: 100, unreadable: 0, passed: 61, excluded: [], complete: false, filters: [],
+  } satisfies ExpertsOutput["screening"];
+  assert.deepEqual(summarize("orcid_find_experts", d({ screening, page: page(0, 25, 61, 25) })), { title: "Experts: scoping review", facts: ["61 researchers", "100 records read", "showing 1–25"], alerts: [] });
+});
+
+// ---------- Screening candidates by their records ----------
+
+test("a title matches the topic as a phrase, with plurals, accents and a trailing * allowed", () => {
+  const m = titleMatcher(["scoping review", "librar*", '"case study"']);
+  assert.ok(m("A Scoping Review of search methods"));
+  assert.ok(m("Scoping reviews: a primer"), "a plural matches");
+  assert.ok(m("scoping-review methods"), "punctuation between the words is a space");
+  assert.ok(m("The academic librarian's role"), "a stem matches its endings");
+  assert.ok(m("Three case studies in public health"), "study matches studies");
+  assert.ok(!m("A review of scoping exercises"), "the words must come together, in order");
+  assert.ok(!m("Interlibrary loan"), "a stem matches only at the start of a word");
+  assert.ok(!m("Reviewing the scope"));
+  assert.ok(titleMatcher(["meta-analysis"])("Two meta analyses of example trials"), "analysis matches analyses");
+  assert.ok(titleMatcher(["revisión sistemática"])("Una revision sistematica"), "accents are ignored");
+  assert.ok(!titleMatcher(["   "])("anything"), "an empty term matches nothing");
+});
+
+test("a country is read from its code, its English name or a common other name", () => {
+  assert.equal(readCountry("us"), "US");
+  assert.equal(readCountry("United States"), "US");
+  assert.equal(readCountry("USA"), "US");
+  assert.equal(readCountry("the Netherlands"), "NL");
+  assert.equal(readCountry("Côte d’Ivoire") ?? readCountry("ivory coast"), "CI");
+  assert.equal(readCountry("england"), "GB");
+  assert.equal(readCountry("Canada"), "CA");
+  assert.equal(readCountry("Atlantis"), null);
+  assert.equal(readCountry("XX"), null, "a code no country has");
+  assert.equal(countryName("de"), "Germany");
+});
+
+const activities = (spec: Parameters<typeof record>[1]) => record("0000-0002-1825-0097", spec)["activities-summary"];
+
+test("current positions are employments with no end, or an end still to come", () => {
+  const today = new Date("2026-12-20T12:00:00Z");
+  const positions = currentPositions(activities({
+    employment: [
+      { org: "University of Examples", role: "Librarian", department: "Health Sciences Library", start: "2019-08", country: "US" },
+      { org: "Mockford College", role: "Visiting Fellow", start: "2025", end: "2027-06", country: "gb" },
+      { org: "Institute of Placeholders", role: "Lecturer", start: "2012", end: "2019-07", country: "CA" },
+      { org: "Preview Data Laboratory", role: "Affiliate", start: "2024", end: "2026", country: "DE" },
+    ],
+  }), today);
+  assert.deepEqual(positions.map(p => [p.organization, p.role, p.country]), [
+    ["University of Examples", "Librarian", "US"],
+    ["Mockford College", "Visiting Fellow", "GB"],
+    ["Preview Data Laboratory", "Affiliate", "DE"],
+  ], "an end in this year counts as current; one in the past does not");
+  assert.equal(positions[0].department, "Health Sciences Library");
+});
+
+test("screening a record counts its works and the ones whose titles match, newest first", () => {
+  const raw = activities({
+    works: [
+      workGroup(workSummary({ code: 1, title: "A scoping review of examples", date: "2019" })),
+      workGroup(workSummary({ code: 2, title: "Unrelated work", date: "2024" })),
+      workGroup(workSummary({ code: 3, title: "Methods", subtitle: "Scoping reviews in practice", date: "2024-05" })),
+      workGroup(workSummary({ code: 4, title: "Scoping review, undated", date: null })),
+      workGroup(workSummary({ code: 5, title: "Scoping review of examples", date: "2023" }), workSummary({ code: 6, title: "Scoping review of examples", date: "2023" })),
+    ],
+    employment: [{ org: "University of Examples", country: "US" }],
+  });
+  const s = screenActivities(raw, titleMatcher(["scoping review"]));
+  assert.equal(s.works, 5, "a work listed by two sources counts once");
+  assert.deepEqual(s.matched.map(w => [w.title, w.year]), [["Methods", 2024], ["Scoping review of examples", 2023], ["A scoping review of examples", 2019], ["Scoping review, undated", null]], "a subtitle can match");
+  assert.equal(s.positions.length, 1);
+});
+
+test("screening that cannot be done as asked says why", () => {
+  const today = new Date("2026-12-20T12:00:00Z");
+  assert.equal(screenProblem({ published_since: 2020, published_until: 2025, countries: ["US", "Canada"] }, today), null);
+  assert.match(screenProblem({ published_since: 2025, published_until: 2020 }, today) ?? "", /published_since \(2025\) is after published_until \(2020\)/);
+  assert.match(screenProblem({ published_since: 1850 }, today) ?? "", /1850 is not a year/);
+  assert.match(screenProblem({ published_until: 2030 }, today) ?? "", /2030 is not a year/);
+  assert.match(screenProblem({ countries: ["Atlantis", "US"] }, today) ?? "", /Not a country this app knows: "Atlantis"/);
 });
