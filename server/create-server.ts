@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { SERVER_NAME, SERVER_VERSION } from "./constants.js";
 import { registerSearchTools } from "./tools/search.js";
+import { registerExpertTools } from "./tools/experts.js";
 import { registerRecordTools } from "./tools/record.js";
 import { registerWorkTools } from "./tools/works.js";
 import { registerExportTools } from "./tools/export.js";
@@ -11,6 +12,7 @@ import { INSTRUCTIONS, registerSkill } from "./resources/skill.js";
 export function createServer(): McpServer {
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: INSTRUCTIONS });
   registerSearchTools(server);
+  registerExpertTools(server);
   registerRecordTools(server);
   registerWorkTools(server);
   registerExportTools(server);

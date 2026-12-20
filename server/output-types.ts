@@ -1,9 +1,12 @@
 // The shapes the tools return as structured content, and the views read.
 // Nothing here is ORCID's own format: every field is one the app has already
 // tidied, so a view never has to know how ORCID nests a date or a name.
-import type { AFFILIATION_KINDS, SEARCH_TYPES, WORK_SORTS } from "./constants.js";
+import type { AFFILIATION_KINDS, EXPERT_SORTS, INSTITUTION_WHEN, SEARCH_TYPES, TOPIC_FIELDS, WORK_SORTS } from "./constants.js";
 
 export type SearchType = (typeof SEARCH_TYPES)[number];
+export type TopicField = (typeof TOPIC_FIELDS)[number];
+export type InstitutionWhen = (typeof INSTITUTION_WHEN)[number];
+export type ExpertSort = (typeof EXPERT_SORTS)[number];
 export type WorkSort = (typeof WORK_SORTS)[number];
 export type AffiliationKind = (typeof AFFILIATION_KINDS)[number];
 
@@ -54,6 +57,34 @@ export interface SearchOutput {
   solr_query: string;
   page: OffsetPage;
   /** True when there are more results than ORCID will page to */
+  capped: boolean;
+  people: PersonOutput[];
+}
+
+/** People found by topic, with the filters that narrowed them */
+export interface ExpertsOutput {
+  topic: string;
+  /** Other words for the topic, any of which may match */
+  synonyms: string[];
+  /** Words or phrases that must match as well */
+  also_require: string[];
+  /** The parts of a record searched */
+  search_in: TopicField[];
+  institution: string | null;
+  institution_when: InstitutionWhen;
+  exclude_institution: string | null;
+  has_funding: boolean;
+  /** ISSN of a journal the people review for, as 1234-567X */
+  reviews_for: string | null;
+  /** Records changed on or after this date, as YYYY-MM-DD */
+  active_since: string | null;
+  sort: ExpertSort;
+  /** The filters as a reader would say them, e.g. "currently at Northwestern University" */
+  filters: string[];
+  /** Anything about how the search was read that the reader should know */
+  notes: string[];
+  solr_query: string;
+  page: OffsetPage;
   capped: boolean;
   people: PersonOutput[];
 }

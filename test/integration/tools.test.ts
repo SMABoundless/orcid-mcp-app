@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EXPORT_MAX_WORKS } from "../../server/constants.js";
-import type { ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
+import type { ExpertsOutput, ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
 import { SKILL_URI } from "../../server/resources/skill.js";
 import { UI_FILES } from "../../server/resources/ui-resources.js";
 import { SUMMARIZED_TOOLS } from "../../ui/shared/utils/summary.js";
@@ -12,7 +12,7 @@ import {
   type Call, type Harness, type Route,
 } from "../helpers/harness.js";
 
-const TOOLS = ["orcid_search", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex"];
+const TOOLS = ["orcid_search", "orcid_find_experts", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex"];
 const ID = "0000-0002-1825-0097";
 const OTHER = "0000-0002-1694-233X";
 
@@ -38,7 +38,7 @@ const anyBulk = (id: string, make: (code: number) => Parameters<typeof fullWork>
 
 // ---------- What the server offers ----------
 
-test("the six tools are listed, read-only, described, each with its own view; the guide is a resource", async () => {
+test("the seven tools are listed, read-only, described, each with its own view; the guide is a resource", async () => {
   await run([], async ({ client }) => {
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map(t => t.name).sort(), [...TOOLS].sort());
@@ -129,6 +129,7 @@ test("an affiliation narrows a name search; an organisation is searched by ROR w
     const none = await client.callTool({ name: "orcid_search", arguments: { query: "machine learning", search_type: "keyword" } });
     assert.notEqual(none.isError, true);
     assert.match(textOf(none), /^No researchers found for “machine learning”\.\nQuery sent to ORCID: keyword:"machine learning"/);
+    assert.match(textOf(none), /orcid_find_experts also searches the titles of their works/, "a keyword search points to the topic search");
     assert.deepEqual(data<SearchOutput>(none).people, []);
 
     const byDoi = await client.callTool({ name: "orcid_search", arguments: { query: "https://doi.org/10.1087/20120404", search_type: "doi" } });
@@ -169,6 +170,66 @@ test("a search that cannot be made is refused without asking ORCID; one ORCID ca
     assert.equal(bad.isError, true);
     assert.match(textOf(bad), /ORCID could not read the query: Cannot parse 'family-name:\(': Encountered "<EOF>" at line 1, column 13\. In search_type advanced the query is Solr syntax/);
     assert.equal(calls.length, 1, "asking again would get the same answer");
+  });
+});
+
+// ---------- Experts on a topic ----------
+
+test("a topic search sends one grouped query with its filters and says how the list is ordered", async () => {
+  const q = '(work-titles:("scoping review" OR "evidence synthesis")) AND current-institution-affiliation-name:"Example University" AND funding-titles:[* TO *]';
+  await run([
+    { name: "experts", match: api("/expanded-search/", { q, rows: "25", start: "0", sort: null }), reply: results([found(ID, "Ada", "Example", { "institution-name": ["Example University"] })], 94) },
+  ], async ({ client }) => {
+    const result = await client.callTool({
+      name: "orcid_find_experts",
+      arguments: { topic: "scoping review", synonyms: ["evidence synthesis"], search_in: ["titles"], institution: "Example University", has_funding: true },
+    });
+    const text = textOf(result);
+    assert.match(text, /^ORCID experts: 94 researchers; showing 1–1\.\n/);
+    assert.ok(text.includes("Topic: “scoping review” or “evidence synthesis”."));
+    assert.ok(text.includes("Searched in: work titles."));
+    assert.ok(text.includes("Filters: currently at Example University; with grants on their record."));
+    assert.ok(text.includes(`Query sent to ORCID: ${q}`));
+    assert.ok(text.includes("1. Ada Example — 0000-0002-1825-0097"));
+    assert.ok(text.includes("not by how much each person has published on the topic"), "the reply says the order is not a ranking by output");
+    const d = data<ExpertsOutput>(result);
+    assert.deepEqual(d.filters, ["currently at Example University", "with grants on their record"]);
+    assert.deepEqual(d.search_in, ["titles"]);
+    assert.equal(d.solr_query, q);
+    assert.equal(d.people[0].orcid, ID);
+  });
+});
+
+test("a topic search by ROR ID warns that it covers any time; recently_updated sorts by ORCID's change date", async () => {
+  await run([
+    { name: "recent", match: api("/expanded-search/", { sort: "profile-last-modified-date desc" }), reply: results([found(OTHER, "Bea", "Sample")], 3) },
+  ], async ({ client, calls }) => {
+    const result = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "librar*", institution: "https://ror.org/000e0be47", sort: "recently_updated" } });
+    const text = textOf(result);
+    assert.match(text, /^ORCID experts: 3 researchers; showing 1–1, most recently updated first\./);
+    assert.match(text, /Note: ORCID cannot tell current from past affiliations for a ROR or GRID ID/);
+    assert.ok(decodeURIComponent(calls[0].url.search.replace(/\+/g, " ")).includes('ror-org-id:"https://ror.org/000e0be47"'));
+    assert.equal(data<ExpertsOutput>(result).notes.length, 1);
+    assert.ok(text.includes("Listed by when each record last changed, not by how much"), "the reply names the order actually used");
+  });
+});
+
+test("a topic search finding nobody suggests what to loosen; one that cannot be made never reaches ORCID", async () => {
+  await run([
+    { name: "none", match: api("/expanded-search/"), reply: results([]) },
+  ], async ({ client, calls }) => {
+    const bad = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "scoping review", reviews_for: "2046-4054" } });
+    assert.equal(bad.isError, true);
+    assert.match(textOf(bad), /"2046-4054" is not an ISSN/);
+    assert.equal(calls.length, 0);
+
+    const none = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "scoping review", has_funding: true } });
+    assert.notEqual(none.isError, true);
+    assert.match(textOf(none), /^No researchers found for “scoping review” with these filters\. Try synonyms/);
+    assert.deepEqual(data<ExpertsOutput>(none).people, []);
+
+    const empty = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "x", search_in: [] } });
+    assert.equal(empty.isError, true, "the schema needs at least one part of the record");
   });
 });
 

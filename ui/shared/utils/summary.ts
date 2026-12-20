@@ -2,7 +2,7 @@
 // result, and anything the reader should not miss while the view is shut.
 //
 // Every function here is pure, so the labels can be tested without a browser.
-import type { ExportOutput, FundingListOutput, OffsetPage, RecordOutput, SearchOutput, WorksOutput } from "../../../server/output-types";
+import type { ExpertsOutput, ExportOutput, FundingListOutput, OffsetPage, RecordOutput, SearchOutput, WorksOutput } from "../../../server/output-types";
 
 export interface SummaryAlert {
   /** bad: something is wrong. warn: worth a look. */
@@ -45,6 +45,13 @@ const SEARCH_WORD: Record<SearchOutput["search_type"], string> = {
 
 function search(d: SearchOutput): ViewSummary {
   const title = `${SEARCH_WORD[d.search_type]}: ${shorten(d.query, 50)}${d.affiliation ? ` at ${shorten(d.affiliation, 30)}` : ""}`;
+  if (d.page.count === 0 && d.page.offset === 0) return { title, facts: [], alerts: [NOTHING] };
+  return { title, facts: present([count(d.page.total, "researcher"), shownRange(d.page)]), alerts: [] };
+}
+
+function experts(d: ExpertsOutput): ViewSummary {
+  const where = d.institution ? ` at ${shorten(d.institution, 30)}` : "";
+  const title = `Experts: ${shorten(d.topic, 50)}${where}`;
   if (d.page.count === 0 && d.page.offset === 0) return { title, facts: [], alerts: [NOTHING] };
   return { title, facts: present([count(d.page.total, "researcher"), shownRange(d.page)]), alerts: [] };
 }
@@ -94,12 +101,13 @@ function exported(d: ExportOutput): ViewSummary {
 }
 
 /** The tools that have a label of their own below */
-export const SUMMARIZED_TOOLS = ["orcid_search", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex"];
+export const SUMMARIZED_TOOLS = ["orcid_search", "orcid_find_experts", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex"];
 
 /** The folded label for a tool's result. An unknown tool gets its own name. */
 export function summarize(toolName: string, data: unknown, _args: Args = {}): ViewSummary {
   switch (toolName) {
     case "orcid_search": return search(data as SearchOutput);
+    case "orcid_find_experts": return experts(data as ExpertsOutput);
     case "orcid_read_record": return record(data as RecordOutput);
     case "orcid_read_works": return works(data as WorksOutput);
     case "orcid_read_funding": return funding(data as FundingListOutput);

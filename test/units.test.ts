@@ -8,13 +8,13 @@ import { fuzzyDate, organization, organizationUrl, stampDate, text, webUrl } fro
 import { fundingsOf } from "../server/services/funding.js";
 import { checkCharacter, InputError, looksLikeOrcid, normalizeDoi, readOrcid } from "../server/services/ids.js";
 import { toPerson } from "../server/services/people.js";
-import { affiliationQuery, buildQuery, escapeWord, nameQuery, nameWords, phrase } from "../server/services/query.js";
+import { affiliationQuery, buildExpertQuery, buildQuery, escapeWord, nameQuery, nameWords, phrase, readDay, readIssn, topicTerm, type ExpertQueryInput } from "../server/services/query.js";
 import { affiliationSections, displayName, primaryOf, toRecord } from "../server/services/records.js";
 import { cut, paragraphs, plainText } from "../server/services/text.js";
 import {
   bibtexFields, bibtexNames, filterWords, filterWorks, forList, pageOf, sortWorks, summaryWorks, toWork, typeCounts, typeLabel, untex, yearSpan, type WorkRecord,
 } from "../server/services/works.js";
-import type { ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../server/output-types.js";
+import type { ExpertsOutput, ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../server/output-types.js";
 import { contributorsText, monthYear, pageRange, period, sourceText } from "../ui/shared/utils/format.js";
 import { currentEmployer, shownRange, summarize } from "../ui/shared/utils/summary.js";
 import { found, fullWork, fundingGroup, record, workGroup, workSummary } from "./helpers/harness.js";
@@ -610,4 +610,104 @@ test("a folded view says what was asked for and what came back", () => {
   assert.deepEqual(summarize("orcid_export_bibtex", file), { title: "BibTeX export", facts: ["12 records", ID], alerts: [{ tone: "warn", text: "1 not found" }] });
   assert.deepEqual(summarize("orcid_export_ris", { ...file, format: "ris", records: 0, not_found: [] }), { title: "RIS export", facts: [], alerts: [{ tone: "warn", text: "Nothing to export" }] });
   assert.deepEqual(summarize("something_else", {}), { title: "something_else", facts: [], alerts: [] });
+});
+
+// ---------- Finding experts on a topic ----------
+
+test("a topic term: a phrase stays a phrase, one word may end in *, the rest is escaped", () => {
+  assert.equal(topicTerm("scoping review"), '"scoping review"');
+  assert.equal(topicTerm('  "scoping   review" '), '"scoping review"', "quotes the person typed are not doubled");
+  assert.equal(topicTerm("librar*"), "librar*");
+  assert.equal(topicTerm("li*"), "li\\*", "a stem shorter than three letters would match too much, so the * is literal");
+  assert.equal(topicTerm("C++"), "C\\+\\+");
+  assert.equal(topicTerm("NOT"), "not", "an operator typed as a topic is a word");
+  assert.equal(topicTerm("   "), null);
+});
+
+test("an ISSN is read with or without its hyphen and checked; a wrong check digit is refused", () => {
+  assert.equal(readIssn("2046-4053"), "2046-4053");
+  assert.equal(readIssn("20464053"), "2046-4053");
+  assert.equal(readIssn("issn:1471-2288"), "1471-2288");
+  assert.equal(readIssn("2434-561x"), "2434-561X");
+  assert.equal(readIssn("2046-4054"), null);
+  assert.equal(readIssn("Systematic Reviews"), null);
+});
+
+test("a date is a year, a month or a day in the past", () => {
+  const today = new Date("2026-12-20T12:00:00Z");
+  assert.equal(readDay("2025", today), "2025-01-01");
+  assert.equal(readDay("2025-06", today), "2025-06-01");
+  assert.equal(readDay("2025-06-30", today), "2025-06-30");
+  assert.equal(readDay("2025-02-30", today), null);
+  assert.equal(readDay("2025-13", today), null);
+  assert.equal(readDay("2027", today), null, "a future date would match nothing");
+  assert.equal(readDay("last year", today), null);
+});
+
+const expertInput = (over: Partial<ExpertQueryInput> = {}): ExpertQueryInput => ({ topic: "scoping review", search_in: ["titles", "keywords", "biography", "funding"], institution_when: "current", ...over });
+const built = (over: Partial<ExpertQueryInput> = {}) => {
+  const b = buildExpertQuery(expertInput(over), new Date("2026-12-20T12:00:00Z"));
+  if (b.problem !== null) throw new Error(b.problem);
+  return b;
+};
+const problem = (over: Partial<ExpertQueryInput>): string => {
+  const b = buildExpertQuery(expertInput(over), new Date("2026-12-20T12:00:00Z"));
+  assert.notEqual(b.problem, null, "expected a refusal");
+  return b.problem as string;
+};
+
+test("a topic is looked for in each chosen part of the record, its synonyms with it", () => {
+  assert.equal(built().solr, '(work-titles:("scoping review") OR keyword:("scoping review") OR biography:("scoping review") OR funding-titles:("scoping review"))');
+  assert.equal(built({ search_in: ["titles"], synonyms: ["evidence synthesis", "librar*"] }).solr, '(work-titles:("scoping review" OR "evidence synthesis" OR librar*))');
+  assert.equal(built({ search_in: ["titles", "titles"] }).solr, '(work-titles:("scoping review"))', "a part named twice is searched once");
+  assert.deepEqual(built().filters, []);
+});
+
+test("also_require adds terms that must match too, each in the same parts", () => {
+  assert.equal(
+    built({ search_in: ["titles", "keywords"], also_require: ["librar*"] }).solr,
+    '(work-titles:("scoping review") OR keyword:("scoping review")) AND (work-titles:(librar*) OR keyword:(librar*))',
+  );
+});
+
+test("an institution by name is current, past or any; by ROR it is any time, and the reply says so", () => {
+  const title = '(work-titles:("scoping review"))';
+  const t = { search_in: ["titles"] as ExpertQueryInput["search_in"] };
+  assert.equal(built({ ...t, institution: "Northwestern University" }).solr, `${title} AND current-institution-affiliation-name:"Northwestern University"`);
+  assert.deepEqual(built({ ...t, institution: "Northwestern University" }).filters, ["currently at Northwestern University"]);
+  assert.equal(built({ ...t, institution: "Northwestern University", institution_when: "past" }).solr, `${title} AND past-institution-affiliation-name:"Northwestern University"`);
+  assert.equal(built({ ...t, institution: "Northwestern University", institution_when: "any" }).solr, `${title} AND affiliation-org-name:"Northwestern University"`);
+  const byRor = built({ ...t, institution: "https://ror.org/000e0be47" });
+  assert.equal(byRor.solr, `${title} AND ror-org-id:"https://ror.org/000e0be47"`);
+  assert.match(byRor.notes[0], /ORCID cannot tell current from past affiliations for a ROR or GRID ID/);
+  assert.deepEqual(built({ ...t, institution: "000e0be47", institution_when: "any" }).notes, [], "nothing to warn about when any time was asked for");
+});
+
+test("exclusions, funding, journals reviewed for and recent activity become filters", () => {
+  const b = built({ search_in: ["titles"], exclude_institution: "Example Corp", has_funding: true, reviews_for: "20464053", active_since: "2025" });
+  assert.equal(
+    b.solr,
+    '(work-titles:("scoping review")) NOT affiliation-org-name:"Example Corp" AND funding-titles:[* TO *] AND peer-review-group-id:"issn:2046-4053" AND profile-last-modified-date:[2025-01-01T00:00:00Z TO NOW]',
+  );
+  assert.deepEqual(b.filters, ["never at Example Corp", "with grants on their record", "reviewing for the journal with ISSN 2046-4053", "whose record changed since 2025-01-01"]);
+  assert.equal(b.reviews_for, "2046-4053");
+  assert.equal(b.active_since, "2025-01-01");
+});
+
+test("a topic search that cannot be made says why", () => {
+  assert.match(problem({ topic: "  " }), /The topic to search for is empty/);
+  assert.match(problem({ search_in: [] }), /Choose at least one part of the record/);
+  assert.match(problem({ reviews_for: "2046-4054" }), /"2046-4054" is not an ISSN/);
+  assert.match(problem({ active_since: "2030" }), /"2030" is not a past date/);
+  assert.match(problem({ synonyms: Array.from({ length: 10 }, (_, i) => `term ${i}`), also_require: ["a1", "b2"] }), /at most 12 words or phrases in all/);
+});
+
+test("a folded topic search says the topic, the institution and what came back", () => {
+  const page = (offset: number, count: number, total: number, next: number | null) => ({ offset, count, rows: 25, total, next });
+  const d = (over: Partial<ExpertsOutput>): ExpertsOutput => ({
+    topic: "scoping review", synonyms: [], also_require: [], search_in: ["titles"], institution: null, institution_when: "current", exclude_institution: null,
+    has_funding: false, reviews_for: null, active_since: null, sort: "relevance", filters: [], notes: [], solr_query: "", page: page(0, 25, 395, 25), capped: false, people: [], ...over,
+  });
+  assert.deepEqual(summarize("orcid_find_experts", d({})), { title: "Experts: scoping review", facts: ["395 researchers", "showing 1–25"], alerts: [] });
+  assert.deepEqual(summarize("orcid_find_experts", d({ institution: "Northwestern University", page: page(0, 0, 0, null) })), { title: "Experts: scoping review at Northwestern University", facts: [], alerts: [{ tone: "warn", text: "Nothing found" }] });
 });
