@@ -204,3 +204,7 @@ The preview pages check layout and colour only. Links, the clipboard, downloads 
 - Funders and employers sometimes fill a city they do not know with "n/a"; the server leaves those out.
 - Some sources put the journal's name in a work's subtitle; the server drops a subtitle that only repeats the journal.
 - Contributor names arrive as each source wrote them, "Laurel L. Haak" or "Haak, L.L.". Exports turn both family-first, keeping particles such as "van der" with the family name.
+
+## License
+
+MIT; see [LICENSE](LICENSE). The bundled fonts (Fraunces, Inter, JetBrains Mono) are under the SIL Open Font License; see `ui/shared/fonts/`.
