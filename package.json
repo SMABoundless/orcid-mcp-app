@@ -2,6 +2,15 @@
   "name": "orcid-mcp-app",
   "version": "0.1.0",
   "description": "ORCID MCP App: find researchers in the ORCID registry, read their profiles, works and funding, and export works as RIS or BibTeX, with interactive views",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SMABoundless/orcid-mcp-app.git"
+  },
+  "homepage": "https://github.com/SMABoundless/orcid-mcp-app#readme",
+  "bugs": {
+    "url": "https://github.com/SMABoundless/orcid-mcp-app/issues"
+  },
   "type": "module",
   "main": "dist/server/index.js",
   "bin": {
@@ -27,7 +36,6 @@
     "scholarly",
     "citations"
   ],
-  "license": "MIT",
   "engines": {
     "node": ">=22"
   },
