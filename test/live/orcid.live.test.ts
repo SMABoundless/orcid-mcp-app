@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createServer } from "../../server/create-server.js";
-import type { ExportOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
+import type { ExpertsOutput, ExportOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
 
 const CARBERRY = "0000-0002-1825-0097";
 
@@ -35,6 +35,15 @@ test("a name is found whichever way round it is written", async () => {
   const d = await call<SearchOutput>("orcid_search", { query: "Carberry, Josiah", count: 50 });
   assert.ok(d.people.some(p => p.orcid === CARBERRY), "ORCID's example record is among the results");
   assert.ok(d.page.total < 200, `grouping keeps the search narrow (${d.page.total} found)`);
+});
+
+test("a topic finds far more people in work titles than in keywords, and an institution narrows it", async () => {
+  const titles = await call<ExpertsOutput>("orcid_find_experts", { topic: "systematic review", search_in: ["titles"], count: 1 });
+  const keywords = await call<ExpertsOutput>("orcid_find_experts", { topic: "systematic review", search_in: ["keywords"], count: 1 });
+  assert.ok(titles.page.total > 10 * keywords.page.total, `titles ${titles.page.total}, keywords ${keywords.page.total}`);
+  const here = await call<ExpertsOutput>("orcid_find_experts", { topic: "systematic review", search_in: ["titles"], institution: "Northwestern University", count: 5 });
+  assert.ok(here.page.total > 0 && here.page.total < titles.page.total / 100, `${here.page.total} at Northwestern`);
+  assert.ok(here.people.every(p => p.institutions.some(i => /northwestern/i.test(i))), "everyone listed has the institution on their record");
 });
 
 test("an iD typed into a name search finds that record", async () => {

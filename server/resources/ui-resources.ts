@@ -7,7 +7,7 @@ import { viewSettings, withViewSettings } from "../services/view-settings.js";
 const UI_DIR = path.join(import.meta.dirname, "..", "..", "ui");
 
 /** One view per tool, named for it */
-export const UI_FILES = ["search", "record", "works", "funding", "export-ris", "export-bibtex"];
+export const UI_FILES = ["search", "find-experts", "record", "works", "funding", "export-ris", "export-bibtex"];
 
 export function registerAllUiResources(server: McpServer): void {
   const { start } = viewSettings();

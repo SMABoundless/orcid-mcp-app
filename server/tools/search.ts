@@ -11,10 +11,14 @@ import { CountSchema } from "./schemas.js";
 
 export const num = (n: number): string => n.toLocaleString("en-US");
 
+/** Said after every keyword search, since keywords are a small part of what a topic search covers */
+const KEYWORD_HINT = "Keywords are the few words people choose for their own record. For people who work on a topic, orcid_find_experts also searches the titles of their works, which finds far more.";
+
 /** Organisations named for each person in the text reply; the view shows them all */
 const LISTED_ORGS = 8;
 
-function personEntry(p: PersonOutput, i: number): string {
+/** One person in a text reply, numbered. */
+export function personEntry(p: PersonOutput, i: number): string {
   const lines = [`${i}. ${p.name} — ${p.orcid}`];
   if (p.credit_name && (p.given || p.family)) lines.push(`   Registered as: ${[p.given, p.family].filter(Boolean).join(" ")}`);
   if (p.other_names.length > 0) lines.push(`   Also known as: ${p.other_names.join("; ")}`);
@@ -36,7 +40,7 @@ Args:
   - search_type (string): how to read the query. One of:
       name (default): a person's name, in any order ("Laurel Haak", "Haak, Laurel"). An ORCID iD here finds that record.
       affiliation: everyone with an organisation on their record, by its name ("Northwestern University"), or exactly by its ROR ID (https://ror.org/000e0be47)
-      keyword: a keyword people put on their own record ("machine learning")
+      keyword: a keyword people put on their own record ("machine learning"). Few people add keywords: for people who work on a topic, orcid_find_experts also searches the titles of their works and finds far more.
       doi: the people who list this DOI among their works
       advanced: the query is ORCID's own search syntax (Solr), e.g. family-name:Einstein AND keyword:relativity
   - affiliation (string, optional): narrow any search to people with this organisation on their record, by name or ROR ID. The way to tell apart people who share a name.
@@ -61,7 +65,7 @@ Returns: the researchers, with the total found and the query as it was sent to O
       const output: SearchOutput = { query, search_type, affiliation: affiliation || null, solr_query: built.solr, page, capped, people };
       if (people.length === 0) {
         const none = offset > 0 ? `No researchers on this page (${num(page.total)} in all).` : `No researchers found for “${query}”${affiliation ? ` at “${affiliation}”` : ""}.`;
-        return toolResult(`${none}\nQuery sent to ORCID: ${built.solr}`, output);
+        return toolResult(`${none}\nQuery sent to ORCID: ${built.solr}${search_type === "keyword" ? `\n${KEYWORD_HINT}` : ""}`, output);
       }
       const lines = [
         `ORCID search: ${num(page.total)} researcher${page.total === 1 ? "" : "s"}; showing ${num(offset + 1)}–${num(offset + people.length)}.`,
@@ -71,6 +75,7 @@ Returns: the researchers, with the total found and the query as it was sent to O
       lines.push("", people.map((p, i) => personEntry(p, offset + i + 1)).join("\n\n"), "");
       if (page.next !== null) lines.push(`More results: call again with offset=${page.next}.`);
       else if (capped) lines.push("ORCID pages only to result 10,000: narrow the search to reach people past that.");
+      if (search_type === "keyword") lines.push(KEYWORD_HINT);
       lines.push("orcid_read_record gives a person's profile; orcid_read_works their works.");
       return toolResult(lines.join("\n"), output);
     } catch (error) {

@@ -1,5 +1,5 @@
 export const SERVER_NAME = "orcid-mcp-app";
-export const SERVER_VERSION = "0.1.0";
+export const SERVER_VERSION = "0.2.0";
 
 /** ORCID's Public API. It answers without credentials; with them it allows more reads a day. */
 export const API_URL = "https://pub.orcid.org/v3.0";
@@ -134,3 +134,31 @@ export const ID_LABELS: Record<string, string> = {
 
 export const SEARCH_TYPES = ["name", "affiliation", "keyword", "doi", "advanced"] as const;
 export const WORK_SORTS = ["newest", "oldest", "title", "type"] as const;
+
+// ---------- Finding experts on a topic ----------
+
+/** The parts of a record a topic is looked for in */
+export const TOPIC_FIELDS = ["titles", "keywords", "biography", "funding"] as const;
+
+/** ORCID's search field for each part. Titles are the richest by far: "systematic review" is in 441,744 people's work titles and 1,254 people's keywords (December 2026). */
+export const TOPIC_FIELD_SOLR: Record<(typeof TOPIC_FIELDS)[number], string> = {
+  titles: "work-titles",
+  keywords: "keyword",
+  biography: "biography",
+  funding: "funding-titles",
+};
+
+export const TOPIC_FIELD_LABELS: Record<(typeof TOPIC_FIELDS)[number], string> = {
+  titles: "work titles",
+  keywords: "keywords",
+  biography: "biographies",
+  funding: "grant titles",
+};
+
+/** When someone was at the institution asked for */
+export const INSTITUTION_WHEN = ["current", "past", "any"] as const;
+
+export const EXPERT_SORTS = ["relevance", "recently_updated"] as const;
+
+/** Most words or phrases one topic search joins, with its synonyms and requirements together */
+export const MAX_TOPIC_TERMS = 12;

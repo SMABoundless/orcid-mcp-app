@@ -18,13 +18,14 @@ A record shows only what its owner added and made public. Many hold a name and n
 | Tool | What it does |
 |---|---|
 | `orcid_search` | Find researchers by name, organisation, keyword or DOI, or with ORCID's own search syntax. An `affiliation` narrows any search to one organisation, by name or ROR ID |
+| `orcid_find_experts` | Find researchers who work on a topic: their work titles, keywords, biography or grant titles mention it. Narrow by institution (current, past or any), grants, a journal they review for, and how recently their record changed |
 | `orcid_read_record` | A researcher's profile: names, biography, keywords, other identifiers, links, and each section of affiliations with dates; counts of works, funding and peer reviews |
 | `orcid_read_works` | A researcher's works, with contributors and abstracts where the record has them; filter by year and type, sort by date, title or type, page through them |
 | `orcid_read_funding` | The grants, contracts and awards on a record, with funder, dates and grant numbers |
 | `orcid_export_ris` | Export works as RIS: the list last shown, works named by put-code, or a whole record |
 | `orcid_export_bibtex` | The same as BibTeX, with keys that do not clash with ones you already use |
 
-Five of the six have the names of the tools in the Python [orcid-mcp-server](https://github.com/SMABoundless/orcid-mcp-server), so prompts written for it keep working. `orcid_read_funding` is new.
+Five of the seven have the names of the tools in the Python [orcid-mcp-server](https://github.com/SMABoundless/orcid-mcp-server), so prompts written for it keep working. `orcid_read_funding` and `orcid_find_experts` are new.
 
 ### What changed from the Python server
 
@@ -41,6 +42,7 @@ Five of the six have the names of the tools in the Python [orcid-mcp-server](htt
 | View | Shown for | What you can do in it |
 |---|---|---|
 | Researchers | `orcid_search` | Read each person's names and organisations, copy an iD, open a person's profile or works under their card, page, see the query that was sent to ORCID |
+| Experts | `orcid_find_experts` | The same cards as Researchers, with the topic, the filters as applied, and any note on how the search was read |
 | Researcher | `orcid_read_record` | Read the profile; press the count of works or funding to open the list in place; copy the iD and other identifiers |
 | Works | `orcid_read_works` | Show one type, re-sort, page, open abstracts, follow DOI and library links, tick works across pages and export them as RIS or BibTeX |
 | Funding | `orcid_read_funding` | Read each item's funder, dates and grant number, and follow the link to the funder's page for it |
@@ -144,11 +146,28 @@ A setting the app cannot use is ignored, and the server says so in its log when 
 |---|---|---|
 | `name` (default) | A person's name, in any order. An ORCID iD here finds that record | every word, in the registered name, the published name or the other names |
 | `affiliation` | An organisation's name, ROR ID or GRID ID | `affiliation-org-name:"…"`, `ror-org-id:"…"` or `grid-org-id:"…"` |
-| `keyword` | A keyword people put on their own record | `keyword:"…"` |
+| `keyword` | A keyword people put on their own record. Few people add them: for a topic, `orcid_find_experts` finds far more | `keyword:"…"` |
 | `doi` | A DOI | `doi-self:"…"`: the people who list it among their works |
 | `advanced` | ORCID's Solr syntax, as written | unchanged |
 
 Every reply gives the query as it was sent, so it can be corrected and sent again as `advanced`. In advanced queries a field applies only to what follows it directly, so group words: `family-name:(Garcia AND Lopez)`.
+
+### Finding experts on a topic
+
+`orcid_find_experts` looks for a topic in four parts of a record, chosen with `search_in`: the titles of the person's works, the keywords they chose, their biography, and the titles of their grants. Titles find by far the most people: in December 2026, "systematic review" was in 441,744 people's work titles and 1,254 people's keywords.
+
+| Argument | What it does | Sent to ORCID as |
+|---|---|---|
+| `topic`, `synonyms` | Words or phrases, any of which may match. A phrase is matched as a phrase; one word may end in `*` (`librar*`) | `work-titles:("…" OR "…")`, and the same for `keyword`, `biography` and `funding-titles` |
+| `also_require` | Words or phrases that must match as well, in the same parts | another group, joined with `AND` |
+| `institution`, `institution_when` | An organisation by name, now (`current`, the default), in the past (`past`) or ever (`any`); or by ROR or GRID ID, which covers any time | `current-institution-affiliation-name:"…"`, `past-institution-affiliation-name:"…"`, `affiliation-org-name:"…"` or `ror-org-id:"…"` |
+| `exclude_institution` | Leave out people who were ever at an organisation | `NOT affiliation-org-name:"…"` |
+| `has_funding` | Only people with grants on their record | `funding-titles:[* TO *]` |
+| `reviews_for` | Only people who list peer reviews for a journal, by ISSN | `peer-review-group-id:"issn:…"` |
+| `active_since` | Only records changed since a year, month or day | `profile-last-modified-date:[… TO NOW]` |
+| `sort` | `relevance` (the default) or `recently_updated` | the `sort` parameter |
+
+Results come in ORCID's relevance order. That is not a ranking by how much each person has published on the topic, and the reply says so: read someone's works before calling them an expert. ORCID's search cannot filter by publication year, country, department or job title; those need each person's record read.
 
 ### Works
 
@@ -179,7 +198,7 @@ The views load nothing from the network: fonts are built in. Links you press ope
 npm test                # offline: unit tests, and end-to-end tests with ORCID replaced by canned replies
 npm run typecheck:test  # type-checks the tests and scripts, which neither npm test nor the build does
 npm run build           # type-checks the views against the server's output types, then builds everything
-npm run test:live       # six checks against the real ORCID, using its own example record; needs the network
+npm run test:live       # seven checks against the real ORCID, using its own example record; needs the network
 npm run preview         # writes dist/preview/*.html: each view with made-up data, to open in a browser
 ```
 

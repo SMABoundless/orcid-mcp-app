@@ -1,5 +1,6 @@
+import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import type { PersonOutput, RecordOutput, SearchOutput, WorksOutput } from "../../../server/output-types";
+import type { OffsetPage, PersonOutput, RecordOutput, SearchOutput, WorksOutput } from "../../../server/output-types";
 import type { ShellContext } from "./AppShell";
 import { CopyButton } from "./CopyButton";
 import { Pager } from "./Pager";
@@ -95,44 +96,69 @@ const WHAT: Record<SearchOutput["search_type"], string> = {
   advanced: "Advanced search",
 };
 
-/** A page of researchers a search found. Each card can open the person's profile or works in place. */
-export function PeopleList({ data, ctx }: { data: SearchOutput; ctx: ShellContext }) {
-  const total = data.page.total;
-  const shared = data.search_type === "name" && total > 1 && !data.affiliation;
+interface PeopleResultsProps {
+  page: OffsetPage;
+  capped: boolean;
+  people: PersonOutput[];
+  solrQuery: string;
+  ctx: ShellContext;
+  /** The heading's subtitle: what was searched for */
+  subtitle: ComponentChildren;
+  /** Shown above the list, e.g. a warning that many people share a name */
+  notice?: ComponentChildren;
+}
+
+/** A page of researchers, each card able to open the person's profile or works in place. Shared by the name and topic searches. */
+export function PeopleResults({ page, capped, people, solrQuery, ctx, subtitle, notice }: PeopleResultsProps) {
+  const total = page.total;
   return (
     <div class="results-container">
       <header class="results-header">
         <h2>{formatNumber(total)} researcher{total === 1 ? "" : "s"}</h2>
-        <p class="results-subtitle">
-          {WHAT[data.search_type]}: {data.query}
-          {data.affiliation && <> · at {data.affiliation}</>}
-        </p>
-        {data.capped && <p class="results-subtitle">ORCID pages only to result 10,000: narrow the search to reach people past that.</p>}
+        <p class="results-subtitle">{subtitle}</p>
+        {capped && <p class="results-subtitle">ORCID pages only to result 10,000: narrow the search to reach people past that.</p>}
       </header>
-      {shared && (
-        <div class="notice" role="note">
-          {formatNumber(total)} people match this name. Check the organisations on each record, or search again with an organisation to narrow it.
-        </div>
-      )}
-      {data.people.length === 0 ? (
+      {notice}
+      {people.length === 0 ? (
         <div class="empty-state">
-          <p>{data.page.offset > 0 ? "No researchers on this page." : "No researchers found."}</p>
+          <p>{page.offset > 0 ? "No researchers on this page." : "No researchers found."}</p>
         </div>
       ) : (
-        <ol class="results-list numbered-list" start={data.page.offset + 1}>
-          {data.people.map((p) => (
+        <ol class="results-list numbered-list" start={page.offset + 1}>
+          {people.map((p) => (
             <li key={p.orcid} class="numbered-item">
               <PersonCard person={p} ctx={ctx} />
             </li>
           ))}
         </ol>
       )}
-      <Pager page={data.page} onNavigate={ctx.navigate} busy={ctx.busy} />
+      <Pager page={page} onNavigate={ctx.navigate} busy={ctx.busy} />
       <details class="query-note">
         <summary>The query sent to ORCID</summary>
-        <code>{data.solr_query}</code>
+        <code>{solrQuery}</code>
         <p>Organisations are every one on a record, past and present, in no order. The profile gives dates and roles.</p>
       </details>
     </div>
+  );
+}
+
+/** A page of researchers a name, organisation, keyword, DOI or advanced search found. */
+export function PeopleList({ data, ctx }: { data: SearchOutput; ctx: ShellContext }) {
+  const total = data.page.total;
+  const shared = data.search_type === "name" && total > 1 && !data.affiliation;
+  return (
+    <PeopleResults
+      page={data.page}
+      capped={data.capped}
+      people={data.people}
+      solrQuery={data.solr_query}
+      ctx={ctx}
+      subtitle={<>{WHAT[data.search_type]}: {data.query}{data.affiliation && <> · at {data.affiliation}</>}</>}
+      notice={shared && (
+        <div class="notice" role="note">
+          {formatNumber(total)} people match this name. Check the organisations on each record, or search again with an organisation to narrow it.
+        </div>
+      )}
+    />
   );
 }

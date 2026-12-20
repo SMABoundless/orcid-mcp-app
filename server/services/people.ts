@@ -46,8 +46,11 @@ export interface PeoplePage {
   capped: boolean;
 }
 
-export async function searchPeople(solr: string, rows: number, offset: number): Promise<PeoplePage> {
-  const data = await orcidGet<Raw>("/expanded-search/", { q: solr, rows, start: offset });
+/** ORCID's sort for "most recently updated first". Without a sort, results come most relevant first. */
+export const RECENTLY_UPDATED = "profile-last-modified-date desc";
+
+export async function searchPeople(solr: string, rows: number, offset: number, sort?: string): Promise<PeoplePage> {
+  const data = await orcidGet<Raw>("/expanded-search/", { q: solr, rows, start: offset, sort });
   const people = arr(data["expanded-result"]).map(r => toPerson(obj(r))).filter((p): p is PersonOutput => p !== null);
   const total = typeof data["num-found"] === "number" ? (data["num-found"] as number) : people.length;
   const end = offset + people.length;

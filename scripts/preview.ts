@@ -22,7 +22,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type {
-  AffiliationOutput, ExportOutput, FundingListOutput, FundingOutput, OrganizationOutput, PersonOutput, RecordOutput, SearchOutput, WorkOutput, WorksOutput,
+  AffiliationOutput, ExpertsOutput, ExportOutput, FundingListOutput, FundingOutput, OrganizationOutput, PersonOutput, RecordOutput, SearchOutput, WorkOutput, WorksOutput,
 } from "../server/output-types.js";
 import { AFFILIATION_LABELS } from "../server/constants.js";
 import { exportFile } from "../server/services/export.js";
@@ -198,6 +198,26 @@ const search: SearchOutput = {
   page: { offset: 0, count: people.length, rows: 25, total: 5, next: null }, capped: false, people,
 };
 
+const experts: ExpertsOutput = {
+  topic: "scoping review",
+  synonyms: ["evidence synthesis"],
+  also_require: [],
+  search_in: ["titles", "keywords", "biography", "funding"],
+  institution: "University of Examples",
+  institution_when: "current",
+  exclude_institution: null,
+  has_funding: true,
+  reviews_for: null,
+  active_since: "2025-01-01",
+  sort: "relevance",
+  filters: ["currently at University of Examples", "with grants on their record", "whose record changed since 2025-01-01"],
+  notes: [],
+  solr_query: '((work-titles:("scoping review" OR "evidence synthesis") OR keyword:("scoping review" OR "evidence synthesis") OR biography:("scoping review" OR "evidence synthesis") OR funding-titles:("scoping review" OR "evidence synthesis"))) AND current-institution-affiliation-name:"University of Examples" AND funding-titles:[* TO *] AND profile-last-modified-date:[2025-01-01T00:00:00Z TO NOW]',
+  page: { offset: 0, count: people.length, rows: 25, total: 94, next: 25 },
+  capped: false,
+  people,
+};
+
 const exported = (format: "ris" | "bibtex"): ExportOutput => {
   const file = exportFile(allWorks.slice(0, 6), format, true, [], record.orcid);
   return {
@@ -210,6 +230,16 @@ const PAGES: Record<string, { view: string; data: object }> = {
   search: { view: "search", data: search },
   "search-affiliation": { view: "search", data: { ...search, query: "University of Examples", search_type: "affiliation", solr_query: 'affiliation-org-name:"University of Examples"', page: { offset: 25, count: people.length, rows: 25, total: 19_697, next: 50 }, capped: true } satisfies SearchOutput },
   "search-empty": { view: "search", data: { ...search, query: "Nobody Atall", page: { offset: 0, count: 0, rows: 25, total: 0, next: null }, people: [] } satisfies SearchOutput },
+  experts: { view: "find-experts", data: experts },
+  "experts-ror": {
+    view: "find-experts",
+    data: {
+      ...experts, synonyms: [], also_require: ["librar*"], search_in: ["titles"], institution: "https://ror.org/000e0be47", has_funding: false, active_since: null, sort: "recently_updated",
+      filters: ["at https://ror.org/000e0be47, now or in the past"],
+      notes: ["ORCID cannot tell current from past affiliations for a ROR or GRID ID, so this matches anyone with the organisation on their record at any time. Give the organisation's name instead to search only current or only past affiliations."],
+    } satisfies ExpertsOutput,
+  },
+  "experts-empty": { view: "find-experts", data: { ...experts, page: { offset: 0, count: 0, rows: 25, total: 0, next: null }, people: [] } satisfies ExpertsOutput },
   record: { view: "record", data: record },
   "record-bare": { view: "record", data: bare },
   "record-retired": { view: "record", data: { ...record, deprecated_id: iD(9) } satisfies RecordOutput },
