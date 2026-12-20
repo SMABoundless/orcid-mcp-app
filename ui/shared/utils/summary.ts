@@ -52,8 +52,9 @@ function search(d: SearchOutput): ViewSummary {
 function experts(d: ExpertsOutput): ViewSummary {
   const where = d.institution ? ` at ${shorten(d.institution, 30)}` : "";
   const title = `Experts: ${shorten(d.topic, 50)}${where}`;
-  if (d.page.count === 0 && d.page.offset === 0) return { title, facts: [], alerts: [NOTHING] };
-  return { title, facts: present([count(d.page.total, "researcher"), shownRange(d.page)]), alerts: [] };
+  const read = d.screening ? `${d.screening.screened} records read` : null;
+  if (d.page.count === 0 && d.page.offset === 0) return { title, facts: present([read]), alerts: [NOTHING] };
+  return { title, facts: present([count(d.page.total, "researcher"), read, shownRange(d.page)]), alerts: [] };
 }
 
 /** Where someone works now: the first employment with no end date. */

@@ -18,7 +18,7 @@ A record shows only what its owner added and made public. Many hold a name and n
 | Tool | What it does |
 |---|---|
 | `orcid_search` | Find researchers by name, organisation, keyword or DOI, or with ORCID's own search syntax. An `affiliation` narrows any search to one organisation, by name or ROR ID |
-| `orcid_find_experts` | Find researchers who work on a topic: their work titles, keywords, biography or grant titles mention it. Narrow by institution (current, past or any), grants, a journal they review for, and how recently their record changed |
+| `orcid_find_experts` | Find researchers who work on a topic: their work titles, keywords, biography or grant titles mention it. Narrow by institution (current, past or any), grants, a journal they review for, and how recently their record changed. Screening reads the candidates' records to filter by publication years, country, department and role, and to rank by how many of their works match |
 | `orcid_read_record` | A researcher's profile: names, biography, keywords, other identifiers, links, and each section of affiliations with dates; counts of works, funding and peer reviews |
 | `orcid_read_works` | A researcher's works, with contributors and abstracts where the record has them; filter by year and type, sort by date, title or type, page through them |
 | `orcid_read_funding` | The grants, contracts and awards on a record, with funder, dates and grant numbers |
@@ -42,7 +42,7 @@ Five of the seven have the names of the tools in the Python [orcid-mcp-server](h
 | View | Shown for | What you can do in it |
 |---|---|---|
 | Researchers | `orcid_search` | Read each person's names and organisations, copy an iD, open a person's profile or works under their card, page, see the query that was sent to ORCID |
-| Experts | `orcid_find_experts` | The same cards as Researchers, with the topic, the filters as applied, and any note on how the search was read |
+| Experts | `orcid_find_experts` | The same cards as Researchers, with the topic, the filters as applied, and any note on how the search was read. Screened, each card adds the person's matching works, a bar for each year, their current positions and their latest matching titles, and the list says how many candidates were read and why the others were left out |
 | Researcher | `orcid_read_record` | Read the profile; press the count of works or funding to open the list in place; copy the iD and other identifiers |
 | Works | `orcid_read_works` | Show one type, re-sort, page, open abstracts, follow DOI and library links, tick works across pages and export them as RIS or BibTeX |
 | Funding | `orcid_read_funding` | Read each item's funder, dates and grant number, and follow the link to the funder's page for it |
@@ -167,7 +167,25 @@ Every reply gives the query as it was sent, so it can be corrected and sent agai
 | `active_since` | Only records changed since a year, month or day | `profile-last-modified-date:[… TO NOW]` |
 | `sort` | `relevance` (the default) or `recently_updated` | the `sort` parameter |
 
-Results come in ORCID's relevance order. That is not a ranking by how much each person has published on the topic, and the reply says so: read someone's works before calling them an expert. ORCID's search cannot filter by publication year, country, department or job title; those need each person's record read.
+Results come in ORCID's relevance order. That is not a ranking by how much each person has published on the topic, and the reply says so. ORCID's search cannot filter by publication year, country, department or job title either. Screening does both, by reading each candidate's record.
+
+#### Screening
+
+Any of these arguments makes the tool read the records of the first candidates (`screen_limit`, 100 by default, at most 200) and then filter and rank them itself:
+
+| Argument | What it does |
+|---|---|
+| `published_since`, `published_until` | Only people with a work whose title matches the topic, published in these years |
+| `min_matching_works` | Only people with at least this many matching works (in those years, when given) |
+| `countries` | Only people with a current position in one of these countries, by two-letter code or English name |
+| `departments`, `roles` | Only people with a current position whose department or role contains one of these words. Country, department and role must all fit one position |
+| `rank_by` | `relevance` (ORCID's order), `matching_works` (most first) or `recent_matching_works` (most in this year and the four before) |
+
+- A matching work is one whose title (or subtitle, or translated title) holds the topic or a synonym, read the way the search reads them: phrases as phrases, plurals allowed, accents ignored, `librar*` as a stem. Someone found through their keywords, biography or grants may have none.
+- A current position is an employment with no end date, or one that ends this year or later.
+- Each record takes about a tenth of a second at ORCID's pace: 100 candidates take 10 to 15 seconds. The records read are kept for 10 minutes, so the next page, or the same search with other screening filters, asks ORCID nothing more.
+- When there are more candidates than `screen_limit`, only the first are read, in the order `sort` gives. The reply and the view say so; narrowing the search (an institution, for example) lets screening cover everyone.
+- One unreadable record is left out and counted; if none can be read, the tool reports ORCID's error.
 
 ### Works
 
@@ -198,7 +216,7 @@ The views load nothing from the network: fonts are built in. Links you press ope
 npm test                # offline: unit tests, and end-to-end tests with ORCID replaced by canned replies
 npm run typecheck:test  # type-checks the tests and scripts, which neither npm test nor the build does
 npm run build           # type-checks the views against the server's output types, then builds everything
-npm run test:live       # seven checks against the real ORCID, using its own example record; needs the network
+npm run test:live       # eight checks against the real ORCID, using its own example record; needs the network
 npm run preview         # writes dist/preview/*.html: each view with made-up data, to open in a browser
 ```
 

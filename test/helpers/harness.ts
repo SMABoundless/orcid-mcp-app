@@ -9,6 +9,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { createServer } from "../../server/create-server.js";
 import { resetToken, throttle } from "../../server/services/client.js";
 import { clearRecords } from "../../server/services/records.js";
+import { clearScreening } from "../../server/services/screen.js";
 import { clearStore } from "../../server/services/store.js";
 import { clearWorks } from "../../server/services/works.js";
 
@@ -49,6 +50,7 @@ const CREDENTIALS = ["ORCID_CLIENT_ID", "ORCID_CLIENT_SECRET"];
 function forget(): void {
   resetToken();
   clearRecords();
+  clearScreening();
   clearWorks();
   clearStore();
 }

@@ -7,7 +7,7 @@ export const SKILL_URI = "skill://orcid-guide/SKILL.md";
 /** Read by every client on connecting: short, as it costs context in every conversation. */
 export const INSTRUCTIONS = `ORCID is the registry of researcher identifiers: each person has one iD (0000-0002-1825-0097) and a record they control, holding names, biography, employment and education, works, funding and peer reviews. A record shows only what its owner, or a service acting for them, added and made public, so records range from complete to empty: an empty section means "not shown", never "none".
 Find a person: orcid_search (by name; affiliation= narrows to an organisation by name or ROR ID, which is how to tell namesakes apart; search_type affiliation, keyword, doi or advanced for other searches).
-Find people who work on a topic: orcid_find_experts (work titles, keywords, biography, grant titles; filters by institution, funding, journal reviewed for, recent activity). Its order is ORCID's relevance, not output: check works before calling someone an expert.
+Find people who work on a topic: orcid_find_experts (work titles, keywords, biography, grant titles; filters by institution, funding, journal reviewed for, recent activity). Its order is ORCID's relevance, not output; rank_by matching_works, publication years, country, department or role read the top candidates' records (10-15 s for 100) to count matching works and filter.
 One person, by iD: orcid_read_record (profile, with dated employment and education), orcid_read_works (works, with contributors and abstracts; filters by year and type), orcid_read_funding (grants).
 Files: orcid_export_ris, orcid_export_bibtex (the works last listed, or named by put-code, or a whole record).
 Confirm you have the right person before reporting their works: compare organisations and field, since many people share a name. Say what a record does not show when it matters. The fuller guide is the resource ${SKILL_URI}.`;
@@ -59,8 +59,17 @@ orcid_find_experts looks for a topic in the titles of people's works, the keywor
 - institution narrows to an organisation. By name, institution_when chooses current (the default), past or any. A ROR ID is exact but covers any time: ORCID cannot tell current from past for it.
 - has_funding keeps people with grants on their record; reviews_for keeps people who list peer reviews for a journal, by ISSN; active_since keeps records changed since a date.
 - sort recently_updated puts records changed most recently first, a fair stand-in for "still active".
-- The order is ORCID's relevance score, not how much each person has published on the topic. Before calling someone an expert, read their works with orcid_read_works.
-- ORCID's search cannot filter by publication year, country, department or job title. Read the person's record for those.
+- Without screening, the order is ORCID's relevance score, not how much each person has published on the topic.
+
+### Screening
+
+ORCID's search cannot filter by publication year, country, department or job title, or rank by output. Screening does, by reading the records of the first screen_limit candidates (100 by default, at most 200; 10-15 seconds for 100). Any of these turns it on:
+
+- published_since / published_until: only people with a matching work in those years. min_matching_works: at least this many.
+- countries (code or English name), departments, roles (words the name contains): only people with a current position that fits all of them. A current position is an employment with no end date.
+- rank_by: matching_works (most first, in the years asked for) or recent_matching_works (this year and the four before).
+
+A matching work is one whose title holds the topic or a synonym. Each person comes back with their counts, matching works by year, latest matching titles and current positions; the reply says how many candidates were read and why the others were left out. When there are more candidates than screen_limit, only the first are read: say so, and narrow the search (an institution) to cover everyone. Changing screening filters or paging within 10 minutes reuses the records already read, so try several filters on one search freely.
 
 ## Advanced search
 

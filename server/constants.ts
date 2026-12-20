@@ -1,5 +1,5 @@
 export const SERVER_NAME = "orcid-mcp-app";
-export const SERVER_VERSION = "0.2.0";
+export const SERVER_VERSION = "0.3.0";
 
 /** ORCID's Public API. It answers without credentials; with them it allows more reads a day. */
 export const API_URL = "https://pub.orcid.org/v3.0";
@@ -162,3 +162,21 @@ export const EXPERT_SORTS = ["relevance", "recently_updated"] as const;
 
 /** Most words or phrases one topic search joins, with its synonyms and requirements together */
 export const MAX_TOPIC_TERMS = 12;
+
+/** How a topic search's results can be ordered once their records are read */
+export const EXPERT_RANKS = ["relevance", "matching_works", "recent_matching_works"] as const;
+
+/** Candidates read by default when a topic search screens or ranks, and at most. ORCID's pacing makes each about a tenth of a second. */
+export const SCREEN_DEFAULT = 100;
+export const SCREEN_MAX = 200;
+/** Records read at once while screening; ORCID's pacing spaces their sending */
+export const SCREEN_WORKERS = 6;
+/** Screened candidate lists kept, and for how long, so paging and changing a filter do not read the records again */
+export const SCREEN_CACHE_SIZE = 4;
+export const SCREEN_CACHE_MS = 10 * 60 * 1000;
+/** "Recent" matching works: this year and the four before */
+export const RECENT_YEARS = 5;
+/** Matching titles kept for each person */
+export const SCREEN_TITLES = 5;
+/** Countries, departments or roles one search may ask for */
+export const MAX_POSITION_TERMS = 10;
