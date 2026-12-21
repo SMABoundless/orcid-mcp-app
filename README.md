@@ -2,6 +2,8 @@
 
 An MCP server for [ORCID](https://orcid.org/), the registry that gives each researcher a persistent identifier and a record they control, with interactive views for hosts that support [MCP Apps](https://modelcontextprotocol.io).
 
+It answers "who works on this" as well as "who is this person". Beyond looking people up and reading their records, it finds experts on a topic through the titles of their works, screens and ranks them (with OpenAlex, optionally), snowballs to their coauthors, checks reviewers for conflicts of interest, builds balanced review panels, and collects the experts' works for export as RIS or BibTeX, or the people as CSV. Every tool's result opens in an interactive view: shortlists with bars by year, a coauthor network to snowball from, conflict evidence, a panel's mix and gaps, and collections with export buttons.
+
 This is an unofficial app. It is not affiliated with or endorsed by ORCID. It reads ORCID's Public API, which serves what people have chosen to make public.
 
 ## What ORCID is good for, and what it is not
@@ -10,6 +12,7 @@ This is an unofficial app. It is not affiliated with or endorsed by ORCID. It re
 - **A career, with dates.** Employment, education, qualifications, invited positions, distinctions, memberships and service, each with organisation, role and dates, and who added the entry: the person, or the organisation itself.
 - **Links to other identifiers**: Scopus Author ID, ResearcherID, ISNI and others, and the person's own links.
 - **Works, funding and peer reviews** as the person, or a service acting for them (Crossref, DataCite, Scopus, their university), added them.
+- **Finding who works on a topic**, through the titles of people's works: about 350 times more people than the keywords people add to their records. ORCID cannot rank them by output or filter by publication year, country or department; the app reads each candidate's record for that, or asks OpenAlex.
 
 A record shows only what its owner added and made public. Many hold a name and nothing else. Lists of works miss items and sometimes repeat one. Nothing in ORCID counts citations. An empty section means "not shown", never "none".
 
@@ -175,7 +178,7 @@ Every reply gives the query as it was sent, so it can be corrected and sent agai
 | `topic`, `synonyms` | Words or phrases, any of which may match. A phrase is matched as a phrase; one word may end in `*` (`librar*`) | `work-titles:("…" OR "…")`, and the same for `keyword`, `biography` and `funding-titles` |
 | `also_require` | Words or phrases that must match as well, in the same parts | another group, joined with `AND` |
 | `institution`, `institution_when` | An organisation by name, now (`current`, the default), in the past (`past`) or ever (`any`); or by ROR or GRID ID, which covers any time | `current-institution-affiliation-name:"…"`, `past-institution-affiliation-name:"…"`, `affiliation-org-name:"…"` or `ror-org-id:"…"` |
-| `exclude_institution` | Leave out people who were ever at an organisation | `NOT affiliation-org-name:"…"` |
+| `exclude_institution` | Leave out people who were ever at an organisation, by name, ROR ID or GRID ID | `NOT affiliation-org-name:"…"`, `NOT ror-org-id:"…"` or `NOT grid-org-id:"…"` |
 | `has_funding` | Only people with grants on their record | `funding-titles:[* TO *]` |
 | `reviews_for` | Only people who list peer reviews for a journal, by ISSN | `peer-review-group-id:"issn:…"` |
 | `active_since` | Only records changed since a year, month or day | `profile-last-modified-date:[… TO NOW]` |
@@ -200,6 +203,8 @@ Any of these arguments makes the tool read the records of the first candidates (
 - Each record takes about a tenth of a second at ORCID's pace: 100 candidates take 10 to 15 seconds. The records read are kept for 10 minutes, so the next page, or the same search with other screening filters, asks ORCID nothing more.
 - When there are more candidates than `screen_limit`, only the first are read, in the order `sort` gives. The reply and the view say so; narrowing the search (an institution, for example) lets screening cover everyone.
 - One unreadable record is left out and counted; if none can be read, the tool reports ORCID's error.
+- Ranking by output favours senior, prolific authors, and those who title their work in English. `recent_matching_works`, and `orcid_build_panel`'s balance by career stage, offset it.
+- Someone missing from the results is not proof they are not an expert: records are kept by their owners, and a topic only in an abstract is not in a title.
 
 #### Ranking by OpenAlex
 
@@ -296,7 +301,7 @@ Works with the same DOI, or the same title (20 characters and three words or mor
 | Reviewers | the expert columns of the ranking, and the conflict check's result |
 | Panel | the list's own columns, then member or alternate, why, country, career stage and first work year |
 
-The file holds the whole list, not only the page shown, except for a search without ranking, which keeps the page shown. `orcid_ids` exports given people instead, looked up 50 to a search. A cell that would start a formula (`=`, `+`, `-`, `@`) is started with an apostrophe.
+The file holds the whole list, not only the page shown, except for a search without ranking, which keeps the page shown. `orcid_ids` exports given people instead, looked up 50 to a search. A cell that would start a formula (`=`, `+`, `-`, `@`) is started with an apostrophe. Only emails people have made public appear, up to 1,000 people a file: the export is meant for contacting a shortlist, not for building mailing lists.
 
 ### Works
 
