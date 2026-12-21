@@ -1,7 +1,7 @@
 {
   "name": "orcid-mcp-app",
-  "version": "0.6.0",
-  "description": "ORCID MCP App: find researchers and experts in the ORCID registry, check reviewers for conflicts of interest, read profiles, works and funding, and export works as RIS or BibTeX and people as CSV, with interactive views",
+  "version": "0.7.0",
+  "description": "ORCID MCP App: find researchers and experts in the ORCID registry, find reviewers without conflicts of interest and build panels, read profiles, works and funding, and export works as RIS or BibTeX and people as CSV, with interactive views",
   "license": "MIT",
   "repository": {
     "type": "git",

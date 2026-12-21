@@ -8,6 +8,7 @@ import { registerWorkTools } from "./tools/works.js";
 import { registerExportTools } from "./tools/export.js";
 import { registerConflictTools } from "./tools/conflicts.js";
 import { registerPeopleExportTools } from "./tools/people-export.js";
+import { registerReviewerTools } from "./tools/reviewers.js";
 import { registerAllUiResources } from "./resources/ui-resources.js";
 import { INSTRUCTIONS, registerSkill } from "./resources/skill.js";
 
@@ -21,6 +22,7 @@ export function createServer(): McpServer {
   registerWorkTools(server);
   registerExportTools(server);
   registerConflictTools(server);
+  registerReviewerTools(server);
   registerPeopleExportTools(server);
   registerAllUiResources(server);
   registerSkill(server);

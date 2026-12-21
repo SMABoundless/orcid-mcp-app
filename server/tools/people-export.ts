@@ -29,7 +29,7 @@ export function registerPeopleExportTools(server: McpServer): void {
     title: "Export People as CSV",
     description: `Export a list of researchers as a CSV file for Excel, Google Sheets or Numbers: one row each, with name, ORCID iD and address, organisations and public emails, then the figures the list gave each person.
 
-With no arguments it exports the people orcid_search, orcid_find_experts, orcid_snowball or orcid_check_conflicts last listed: the whole list, not only the page shown (a search without ranking keeps only the page shown). The extra columns follow the list: matching works, years and current positions from screening; OpenAlex's counts; works shared with a snowball's seed; a conflict check's results.
+With no arguments it exports the people orcid_search, orcid_find_experts, orcid_snowball, orcid_check_conflicts, orcid_find_reviewers or orcid_build_panel last listed: the whole list, not only the page shown (a search without ranking keeps only the page shown). The extra columns follow the list: matching works, years and current positions from screening; OpenAlex's counts; works shared with a snowball's seed; a conflict check's results; a panel's members and alternates, with country and career stage.
 
 Args:
   - orcid_ids (string[], optional): export these people instead, in this order (up to ${CSV_MAX_PEOPLE}). ORCID's search gives their names, organisations and emails; no extra columns.

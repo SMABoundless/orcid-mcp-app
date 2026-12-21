@@ -1,5 +1,5 @@
 export const SERVER_NAME = "orcid-mcp-app";
-export const SERVER_VERSION = "0.6.0";
+export const SERVER_VERSION = "0.7.0";
 
 /** ORCID's Public API. It answers without credentials; with them it allows more reads a day. */
 export const API_URL = "https://pub.orcid.org/v3.0";
@@ -220,6 +220,8 @@ export const CONFLICT_MAX_REVIEWERS = 50;
 export const CONFLICT_DEFAULT_YEARS = 4;
 export const CONFLICT_MAX_YEARS = 20;
 export const CONFLICT_WORKERS = 6;
+/** An author's works in the window read in full for the coauthors they name, newest first */
+export const CONFLICT_NAMED_WORKS = 200;
 /** Shared works kept for each pair */
 export const CONFLICT_WORKS = 5;
 /** Records read for a check, kept for a few minutes so a second check with a changed list reads only the new people */
@@ -235,3 +237,21 @@ export const CSV_MAX_PEOPLE = 1000;
 export const CSV_ID_BATCH = 50;
 /** Rows shown in the CSV view's preview */
 export const CSV_PREVIEW_ROWS = 10;
+
+/** Ranked candidates checked for conflicts with the authors by the reviewer finder */
+export const REVIEWERS_DEFAULT_CANDIDATES = 30;
+/** A reviewer should have published on the topic more than once */
+export const REVIEWERS_DEFAULT_MIN_WORKS = 2;
+
+/** A panel's size, and the people it is drawn from */
+export const PANEL_DEFAULT_SIZE = 5;
+export const PANEL_MAX_SIZE = 20;
+export const PANEL_MAX_PEOPLE = 50;
+/** Alternates named beside a panel, and people passed over listed */
+export const PANEL_ALTERNATES = 5;
+export const PANEL_PASSED_OVER = 10;
+/** Places on the list a person who adds a country or career stage not yet on the panel may jump, for each */
+export const PANEL_BALANCE_PLACES = 5;
+/** Years since the earliest dated work that mark mid and senior career */
+export const CAREER_MID_YEARS = 10;
+export const CAREER_SENIOR_YEARS = 20;

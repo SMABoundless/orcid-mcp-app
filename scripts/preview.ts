@@ -22,7 +22,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type {
-  ConflictPerson, ConflictsOutput, CsvOutput, CurrentPosition, ExpertPerson, PersonScreening, SnowballOutput, SnowballPerson,
+  ConflictPerson, ConflictsOutput, CsvOutput, PanelMember, PanelOutput, ReviewersOutput, CurrentPosition, ExpertPerson, PersonScreening, SnowballOutput, SnowballPerson,
   AffiliationOutput, ExpertsOutput, ExportOutput, FundingListOutput, FundingOutput, OrganizationOutput, PersonOutput, RecordOutput, SearchOutput, WorkOutput, WorksOutput,
 } from "../server/output-types.js";
 import { AFFILIATION_LABELS } from "../server/constants.js";
@@ -388,6 +388,41 @@ const csv: CsvOutput = {
   list_label: "experts on “scoping review”, ranked by OpenAlex", list_tool: "orcid_find_experts", not_found: [], duplicates_removed: 0, exported_at: "2026-12-20T12:00:00.000Z",
 };
 
+const reviewers: ReviewersOutput = {
+  topic: "scoping review", synonyms: ["systematic review"], authors: conflicts.authors, years: 4, from: 2022, to: 2026,
+  source_asked: "openalex", source: "openalex", fallback: null, openalex: rankedExperts.openalex, screening: null,
+  filters: ["with matching works since 2021", "with at least 2 matching works"], notes: [], query: rankedExperts.openalex!.query_url,
+  candidates_found: 112, candidates_checked: 30,
+  suggested: rankedExperts.people.slice(1),
+  left_out: [
+    { person: conflicts.reviewers[0], pairs: conflicts.pairs.filter((p) => p.reviewer === conflicts.reviewers[0].orcid) },
+    { person: conflicts.reviewers[1], pairs: conflicts.pairs.filter((p) => p.reviewer === conflicts.reviewers[1].orcid) },
+  ],
+  unread: [],
+};
+
+const seat = (n: number, name: string, rank: number, org: string, country: string | null, stage: PanelMember["career_stage"], first: number | null, note: string): PanelMember => ({
+  orcid: iD(n), url: `https://orcid.org/${iD(n)}`, name, rank, organizations: [org], country, career_stage: stage, first_year: first, works: 40, note,
+});
+
+const panel: PanelOutput = {
+  size: 5, list_label: "reviewers for “scoping review” or “systematic review”", people_from: "list", considered: 26,
+  max_per_institution: 1, max_per_country: null, avoid_coauthors: true, balance: true, years: 4,
+  members: [
+    seat(40, "Hana Example", 1, "University of Examples", "US", "senior", 1998, "highest on the list"),
+    seat(41, "Ivo Sample", 2, "Mockford College", "GB", "mid", 2012, "next on the list; adds United Kingdom, adds a mid-career member"),
+    seat(42, "Jun Preview", 5, "Institute of Placeholders", "CA", "early", 2019, "adds Canada, adds an early-career member; taken ahead of Kim Dummy (#3)"),
+    seat(43, "Kim Dummy", 3, "Preview Data Laboratory", "US", "senior", 2001, "next on the list who fits"),
+    seat(44, "Lea Template", 6, "Sampleton University", "AU", "mid", 2010, "adds Australia; taken ahead of Max Mock (#4)"),
+  ],
+  alternates: [seat(46, "Nia Stand-in", 7, "Example Polytechnic", "DE", "mid", 2013, "adds Germany"), seat(47, "Oto Fill", 9, "Mock State University", "US", "early", 2020, "fits beside the panel")],
+  passed_over: [seat(45, "Max Mock", 4, "University of Examples", "US", "senior", 1995, "same institution as Hana Example")],
+  countries: [{ code: "US", name: "United States", count: 2 }, { code: "GB", name: "United Kingdom", count: 1 }, { code: "CA", name: "Canada", count: 1 }, { code: "AU", name: "Australia", count: 1 }],
+  stages: [{ stage: "early", count: 1 }, { stage: "mid", count: 2 }, { stage: "senior", count: 2 }],
+  gaps: [],
+  unread: [],
+};
+
 const PAGES: Record<string, { view: string; data: object }> = {
   search: { view: "search", data: search },
   "search-affiliation": { view: "search", data: { ...search, query: "University of Examples", search_type: "affiliation", solr_query: 'affiliation-org-name:"University of Examples"', page: { offset: 25, count: people.length, rows: 25, total: 19_697, next: 50 }, capped: true } satisfies SearchOutput },
@@ -442,6 +477,16 @@ const PAGES: Record<string, { view: string; data: object }> = {
     data: { ...conflicts, authors: conflicts.authors.map((a) => ({ ...a, conflicts: 0 })), reviewers: conflicts.reviewers.slice(2, 5), reviewers_from: "given", list_label: null, pairs: [], pairs_checked: 6 } satisfies ConflictsOutput,
   },
   "export-csv": { view: "export-csv", data: csv },
+  reviewers: { view: "find-reviewers", data: reviewers },
+  "reviewers-fallback": {
+    view: "find-reviewers",
+    data: { ...reviewers, source: "orcid", fallback: "OpenAlex's free daily budget is spent: it resets at midnight UTC.", openalex: null, screening: screenedExperts.screening, suggested: screenedExperts.people, query: screenedExperts.solr_query, left_out: [] } satisfies ReviewersOutput,
+  },
+  panel: { view: "build-panel", data: panel },
+  "panel-short": {
+    view: "build-panel",
+    data: { ...panel, size: 5, members: panel.members.slice(0, 2), alternates: [], countries: [{ code: "US", name: "United States", count: 1 }, { code: "GB", name: "United Kingdom", count: 1 }], stages: [{ stage: "mid", count: 1 }, { stage: "senior", count: 1 }], gaps: ["Only 2 of 5 could be picked from 6 within these limits; of the others, 3 at an institution already on the panel, 1 published with a member.", "No early-career member (earliest work under 10 years ago)."] } satisfies PanelOutput,
+  },
 };
 
 // A view can also be shown with data saved from a real call:

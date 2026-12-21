@@ -75,7 +75,7 @@ function YearBars({ screening, summary }: { screening: PersonScreening; summary:
 }
 
 /** What reading a person's record found: counts, a year chart, current positions and matching titles. */
-function ScreeningDetail({ screening: s, summary }: { screening: PersonScreening; summary: ScreeningSummary }) {
+export function ScreeningDetail({ screening: s, summary }: { screening: PersonScreening; summary: ScreeningSummary }) {
   const span = s.first_year == null ? null : s.first_year === s.last_year ? `${s.first_year}` : `${s.first_year}–${s.last_year}`;
   const range = rangeText(summary);
   return (
@@ -117,7 +117,7 @@ function ScreeningDetail({ screening: s, summary }: { screening: PersonScreening
 }
 
 /** What OpenAlex says about a person: matching works, h-index, citations, where they publish now */
-function OpenAlexDetail({ author: a }: { author: OpenAlexAuthorOutput }) {
+export function OpenAlexDetail({ author: a }: { author: OpenAlexAuthorOutput }) {
   return (
     <div class="screening">
       <p class="card-meta">
