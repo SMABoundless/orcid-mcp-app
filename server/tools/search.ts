@@ -34,8 +34,8 @@ export function personEntry(p: PersonOutput, i: number): string {
 
 export function registerSearchTools(server: McpServer): void {
   registerAppTool(server, "orcid_search", {
-    title: "Search Researchers",
-    description: `Search the ORCID registry for researchers. Each result gives the person's ORCID iD, names and the organisations on their record.
+    title: "Find Researchers by Name or Organisation",
+    description: `Find a researcher by name in the ORCID registry (the default), to get their ORCID iD and profile; or find people by organisation, keyword or DOI. Each result gives the person's ORCID iD, names and the organisations on their record; orcid_read_record then reads the full profile.
 
 Args:
   - query (string): what to look for
