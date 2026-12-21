@@ -6,16 +6,17 @@ export const SKILL_URI = "skill://orcid-guide/SKILL.md";
 
 /** Read by every client on connecting: short, as it costs context in every conversation. */
 export const INSTRUCTIONS = `ORCID is the registry of researcher identifiers: each person has one iD (0000-0002-1825-0097) and a record they control, holding names, biography, employment and education, works, funding and peer reviews. A record shows only what its owner, or a service acting for them, added and made public, so records range from complete to empty: an empty section means "not shown", never "none".
-Find a person: orcid_search (by name; affiliation= narrows to an organisation by name or ROR ID, which is how to tell namesakes apart; search_type affiliation, keyword, doi or advanced for other searches).
+Find a person: orcid_search (by name; affiliation= narrows to an organisation by name or ROR ID, to tell namesakes apart; search_type affiliation, keyword, doi or advanced).
 Find people who work on a topic: orcid_find_experts (work titles, keywords, biography, grant titles; filters by institution, funding, journal reviewed for, recent activity). Its order is ORCID's relevance, not output; rank_by matching_works, publication years, country, department or role read the top candidates' records (10-15 s for 100) to count matching works and filter. source openalex ranks by matching works in OpenAlex titles and abstracts instead (h-index, citations; ORCID fallback).
 Grow from one person: orcid_snowball (everyone who shares their works, by DOI and contributor iD, most shared first, with a network; limit to a topic or years; snowball on from anyone found).
 One person, by iD: orcid_read_record (profile, with dated employment and education), orcid_read_works (works, with contributors and abstracts; filters by year and type), orcid_read_funding (grants).
-Files: orcid_export_ris, orcid_export_bibtex (the works last listed, or named by put-code, or a whole record).
-Confirm you have the right person before reporting their works: compare organisations and field, since many people share a name. Say what a record does not show when it matters. The fuller guide is the resource ${SKILL_URI}.`;
+Conflicts of interest: orcid_check_conflicts (works and organisations authors and reviewers shared lately; reviewers default to the people last listed).
+Files: orcid_export_ris, orcid_export_bibtex (works last listed, by put-code, or a whole record); orcid_export_csv (people last listed, as a spreadsheet).
+Confirm you have the right person before reporting their works: compare organisations and field, since many people share a name. Say what a record does not show. The fuller guide is the resource ${SKILL_URI}.`;
 
 export const SKILL = `---
 name: orcid-guide
-description: How to use the ORCID MCP App's tools well: finding the right researcher, finding experts on a topic, reading their profile, works and funding, and exporting works to reference managers.
+description: How to use the ORCID MCP App's tools well: finding the right researcher, finding experts on a topic, checking reviewers for conflicts of interest, reading their profile, works and funding, and exporting works to reference managers and people to spreadsheets.
 ---
 
 # Using the ORCID tools
@@ -42,6 +43,8 @@ ORCID gives each researcher a persistent identifier, the ORCID iD, and a record 
 | Someone's grants | orcid_read_funding |
 | A file for Zotero or EndNote | orcid_export_ris |
 | A file for LaTeX | orcid_export_bibtex; pass taken_keys to avoid key clashes |
+| Check reviewers or a panel against authors or applicants | orcid_check_conflicts |
+| A spreadsheet of the people found | orcid_export_csv |
 
 ## Finding the right person
 
@@ -92,6 +95,19 @@ orcid_snowball starts from one person (the seed). Each of the seed's works with 
 - Results are most shared works first. Two people linked in the network share a work with each other as well as with the seed.
 - To grow a list, snowball again from the people sharing most, or from a researcher orcid_find_experts found. Paging within 10 minutes reuses the searches.
 - Counts are a floor: coauthors without an iD, or who do not list the work, are missed.
+
+## Checking for conflicts of interest
+
+orcid_check_conflicts compares each author (up to 20) with each possible reviewer (up to 50) by reading every record, about a tenth of a second each. Leave reviewers out to check the first 50 people orcid_search, orcid_find_experts or orcid_snowball last listed: find experts, then clear them.
+
+- A shared work is one both list, published in the years checked, with the same DOI or the same title (within a year). Short titles such as "Editorial" are not compared.
+- A shared organisation is one both were at in overlapping years within the window, matched by ROR or other identifier, else by name. Employment, education, qualifications and invited positions count; memberships and service do not. The same department, when both name it, is shown.
+- years (default 4, as the NSF's 48 months) counts back from this year. Journals and funders differ: NIH asks about 3 years of collaboration, many journals 5.
+- Report the evidence, not a verdict: the policy that applies decides. A clear result means only that the records show nothing in common. Advisors and students, family, money and friendships are not on ORCID; empty records show nothing at all.
+
+## Spreadsheets of people
+
+orcid_export_csv saves the people last listed as a CSV file, one row each: rank, name, iD and its address, given and family names, organisations, public emails, then the list's own figures (screening's matching works, years and current positions; OpenAlex's counts; a snowball's shared works; a conflict check's results, added to the list it checked). It is the whole list, not only the page shown, except a search without ranking, which keeps the page shown. orcid_ids exports given people instead. Emails are only those people made public.
 
 ## Advanced search
 

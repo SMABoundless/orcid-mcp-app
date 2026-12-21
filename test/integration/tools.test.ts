@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EXPORT_MAX_WORKS } from "../../server/constants.js";
-import type { SnowballOutput, ExpertsOutput, ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
+import type { ConflictsOutput, CsvOutput, SnowballOutput, ExpertsOutput, ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
 import { SKILL_URI } from "../../server/resources/skill.js";
 import { UI_FILES } from "../../server/resources/ui-resources.js";
 import { SUMMARIZED_TOOLS } from "../../ui/shared/utils/summary.js";
@@ -12,7 +12,7 @@ import {
   type Call, type Harness, type Route,
 } from "../helpers/harness.js";
 
-const TOOLS = ["orcid_search", "orcid_find_experts", "orcid_snowball", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex"];
+const TOOLS = ["orcid_search", "orcid_find_experts", "orcid_snowball", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex", "orcid_check_conflicts", "orcid_export_csv"];
 const ID = "0000-0002-1825-0097";
 const OTHER = "0000-0002-1694-233X";
 
@@ -38,7 +38,7 @@ const anyBulk = (id: string, make: (code: number) => Parameters<typeof fullWork>
 
 // ---------- What the server offers ----------
 
-test("the eight tools are listed, read-only, described, each with its own view; the guide is a resource", async () => {
+test("the ten tools are listed, read-only, described, each with its own view; the guide is a resource", async () => {
   await run([], async ({ client }) => {
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map(t => t.name).sort(), [...TOOLS].sort());
@@ -931,5 +931,187 @@ test("arguments outside what a tool takes are refused before ORCID is asked", as
       assert.equal(result.isError, true, `${name} ${JSON.stringify(args).slice(0, 60)}`);
     }
     assert.equal(calls.length, 0);
+  });
+});
+
+// ---------- Conflicts of interest ----------
+
+const Y = new Date().getUTCFullYear();
+const R2 = "0000-0003-0000-0011";
+const R3 = "0000-0003-0000-002X";
+const R4 = "0000-0003-0000-0038";
+const SHARED_TITLE = "Searching for scoping reviews in library science";
+
+const conflictRoutes = (): Route[] => [
+  {
+    name: "author",
+    match: api(`/${ID}/record`),
+    reply: record(ID, {
+      given: "Ada", family: "Author",
+      works: [
+        workGroup(workSummary({ code: 1, title: "A study we wrote together", doi: "10.5555/Shared", date: `${Y - 1}` })),
+        workGroup(workSummary({ code: 2, title: SHARED_TITLE, doi: null, date: `${Y - 2}` })),
+        workGroup(workSummary({ code: 3, title: "An old paper from long ago", doi: "10.5555/old", date: `${Y - 12}` })),
+      ],
+      employment: [{ org: "Northwestern University", ror: "https://ror.org/000e0be47", department: "Library", role: "Librarian", start: `${Y - 7}` }],
+      education: [{ org: "Example University", start: `${Y - 20}`, end: `${Y - 15}` }],
+    }),
+  },
+  {
+    name: "colleague and coauthor",
+    match: api(`/${OTHER}/record`),
+    reply: record(OTHER, {
+      given: "Bea", family: "Colleague",
+      works: [workGroup(workSummary({ code: 11, title: "A study we wrote together", doi: "10.5555/shared", date: `${Y - 1}` }))],
+      // No ROR here: the names match, "The" and case aside
+      employment: [{ org: "The Northwestern University", department: "library", role: "Professor", start: `${Y - 3}` }],
+    }),
+  },
+  {
+    name: "same title",
+    match: api(`/${R2}/record`),
+    reply: record(R2, { given: "Cy", family: "Title", works: [workGroup(workSummary({ code: 21, title: SHARED_TITLE.toUpperCase(), doi: null, date: `${Y - 1}` }))], employment: [{ org: "Mockford College", start: `${Y - 5}` }] }),
+  },
+  {
+    name: "long ago",
+    match: api(`/${R3}/record`),
+    reply: record(R3, {
+      given: "Dee", family: "Clear",
+      works: [workGroup(workSummary({ code: 31, title: "An old paper from long ago", doi: "10.5555/old", date: `${Y - 12}` }))],
+      education: [{ org: "Example University", start: `${Y - 19}`, end: `${Y - 14}` }],
+      employment: [{ org: "Institute of Placeholders", start: `${Y - 10}` }],
+    }),
+  },
+  { name: "missing", match: api(`/${R4}/record`), status: 404, reply: refusal(9016, "The resource was not found.") },
+];
+
+test("a conflict check finds shared works by DOI and title and shared organisations in the years asked, and says who could not be read", async () => {
+  await run(conflictRoutes(), async ({ client }) => {
+    const result = await client.callTool({ name: "orcid_check_conflicts", arguments: { authors: [ID], reviewers: [OTHER, R2, R3, R4, `https://orcid.org/${OTHER}`] } });
+    const text = textOf(result);
+    assert.notEqual(result.isError, true, text);
+    assert.match(text, new RegExp(`^ORCID conflict check: 2 of 3 reviewers share a work or an organisation with the author since ${Y - 4}\\.`));
+    assert.ok(text.includes("1. Bea Colleague — 0000-0002-1694-233X (The Northwestern University)"));
+    assert.ok(text.includes("   With Ada Author:"));
+    assert.ok(text.includes(`     1 shared work: “A study we wrote together” (${Y - 1})`));
+    assert.ok(text.includes(`     Same organisation: Northwestern University, Library, ${Y - 3}–now (author: employment, Librarian; reviewer: employment, Professor)`));
+    assert.ok(text.includes(`2. Cy Title — ${R2}`));
+    assert.ok(text.includes(`     1 shared work: “${SHARED_TITLE}” (${Y - 2})`));
+    assert.ok(text.includes(`Nothing in common found: Dee Clear (${R3}).`), "works and schools from before the window do not count");
+    assert.match(text, new RegExp(`Not read, so not checked: ${R4}: ORCID has no record of ORCID iD ${R4}`));
+    assert.ok(text.includes("a clear result is not a clearance"));
+
+    const d = data<ConflictsOutput>(result);
+    assert.equal(d.from, Y - 4);
+    assert.equal(d.reviewers.length, 4, "a repeated iD is checked once");
+    assert.equal(d.reviewers_from, "given");
+    assert.equal(d.pairs_checked, 3);
+    assert.deepEqual(d.pairs.map(p => [p.reviewer, p.work_count, p.organizations.length]), [[OTHER, 1, 1], [R2, 1, 0]]);
+    const org = d.pairs[0].organizations[0];
+    assert.equal(org.id_url, "https://ror.org/000e0be47");
+    assert.deepEqual([org.from, org.to, org.department], [Y - 3, null, "Library"]);
+    assert.equal(d.reviewers.find(r => r.orcid === R4)!.error?.includes("no record"), true);
+    assert.equal(d.authors[0].conflicts, 2);
+  });
+});
+
+test("a longer look back finds the older work and school, and the reviewers can be saved as a spreadsheet with their results", async () => {
+  await run(conflictRoutes(), async ({ client }) => {
+    const result = await client.callTool({ name: "orcid_check_conflicts", arguments: { authors: [ID], reviewers: [R3], years: 20 } });
+    const d = data<ConflictsOutput>(result);
+    assert.equal(d.pairs.length, 1, textOf(result));
+    assert.equal(d.pairs[0].work_count, 1);
+    assert.deepEqual(d.pairs[0].organizations.map(o => [o.organization, o.from, o.to, o.author_kind]), [["Example University", Y - 19, Y - 15, "education"]]);
+
+    const csv = await client.callTool({ name: "orcid_export_csv", arguments: {} });
+    const c = data<CsvOutput>(csv);
+    assert.equal(c.list_tool, "orcid_check_conflicts");
+    assert.equal(c.records, 1);
+    assert.ok(c.columns.includes("conflict_with"));
+    const [head, row] = c.content.replace(/^\uFEFF/, "").split("\r\n");
+    assert.ok(head.startsWith("rank,name,orcid,orcid_url,given_names,family_name,organisations,emails,conflict_check,conflicts,conflict_with"));
+    assert.ok(row.startsWith(`1,Dee Clear,${R3},https://orcid.org/${R3},,,Institute of Placeholders,,conflict found,1,Ada Author,1,Example University`), row);
+  });
+});
+
+test("a conflict check needs reviewers or a list, and says which iDs are not iDs", async () => {
+  await run([], async ({ client }) => {
+    const none = await client.callTool({ name: "orcid_check_conflicts", arguments: { authors: [ID] } });
+    assert.equal(none.isError, true);
+    assert.match(textOf(none), /Give the reviewers' iDs, or list people first/);
+    const bad = await client.callTool({ name: "orcid_check_conflicts", arguments: { authors: [ID], reviewers: ["0000-0002-1825-0098"] } });
+    assert.equal(bad.isError, true);
+    assert.match(textOf(bad), /^Not ORCID iDs in reviewers: "0000-0002-1825-0098"/);
+  });
+});
+
+test("the people last listed are checked when no reviewers are given, and their spreadsheet keeps the list's figures with the results added", async () => {
+  await run([
+    {
+      name: "search",
+      match: api("/expanded-search/", { q: /given-and-family-names/ }),
+      reply: results([found(OTHER, "Bea", "Colleague", { "institution-name": ["Northwestern University"], email: ["bea@example.org"] }), found(R3, "Dee", "Clear", { "institution-name": ["Institute of Placeholders"] })]),
+    },
+    ...conflictRoutes(),
+  ], async ({ client }) => {
+    await client.callTool({ name: "orcid_search", arguments: { query: "Example" } });
+    const result = await client.callTool({ name: "orcid_check_conflicts", arguments: { authors: [ID] } });
+    const text = textOf(result);
+    assert.notEqual(result.isError, true, text);
+    assert.ok(text.includes("Reviewers: the first 2 of the last list, search results for “Example”."));
+    const d = data<ConflictsOutput>(result);
+    assert.equal(d.reviewers_from, "list");
+    assert.deepEqual(d.reviewers.map(r => [r.orcid, r.conflicts]), [[OTHER, 1], [R3, 0]]);
+
+    const csv = await client.callTool({ name: "orcid_export_csv", arguments: {} });
+    const c = data<CsvOutput>(csv);
+    assert.equal(c.list_label, "search results for “Example”, checked for conflicts");
+    const lines = c.content.replace(/^\uFEFF/, "").trimEnd().split("\r\n");
+    assert.equal(lines.length, 3);
+    assert.ok(lines[1].includes("bea@example.org,conflict found,1,Ada Author,1,Northwestern University"), lines[1]);
+    assert.ok(lines[2].endsWith("none found,0,,0,"), lines[2]);
+    assert.match(textOf(csv), /^CSV export: 2 people, search results for “Example”, checked for conflicts, as orcid-people-\d{4}-\d\d-\d\d\.csv\./);
+
+    // A second check of the same list says once that it was checked
+    await client.callTool({ name: "orcid_check_conflicts", arguments: { authors: [ID], years: 10 } });
+    const again = data<CsvOutput>(await client.callTool({ name: "orcid_export_csv", arguments: {} }));
+    assert.equal(again.list_label, "search results for “Example”, checked for conflicts");
+    assert.equal(again.columns.filter(c => c === "conflicts").length, 1);
+  });
+});
+
+// ---------- People as a spreadsheet ----------
+
+test("a CSV of iDs looks the people up in one search, keeps the order given and says which were not found", async () => {
+  await run([
+    {
+      name: "iDs",
+      match: api("/expanded-search/", { q: `orcid:("${R3}" OR "${ID}" OR "${R2}")`, rows: "3" }),
+      reply: results([found(ID, "Ada", "Author", { "institution-name": ["Example University", "Mockford, College"], email: ["ada@example.org"] }), found(R3, "=Dee", "Clear")]),
+    },
+  ], async ({ client }) => {
+    const result = await client.callTool({ name: "orcid_export_csv", arguments: { orcid_ids: [R3, ID, R2, R3] } });
+    const text = textOf(result);
+    assert.notEqual(result.isError, true, text);
+    const c = data<CsvOutput>(result);
+    assert.equal(c.records, 2);
+    assert.deepEqual(c.not_found, [R2]);
+    assert.equal(c.duplicates_removed, 1);
+    assert.equal(c.mime_type, "text/csv");
+    assert.ok(c.content.startsWith("\uFEFFrank,name,orcid,"), "Excel reads the file as UTF-8");
+    const lines = c.content.slice(1).trimEnd().split("\r\n");
+    assert.equal(lines[1], `1,'=Dee Clear,${R3},https://orcid.org/${R3},'=Dee,Clear,,`, "a cell that would be a formula is not one");
+    assert.equal(lines[2], `2,Ada Author,${ID},https://orcid.org/${ID},Ada,Author,"Example University; Mockford, College",ada@example.org`);
+    assert.ok(text.includes(`Not found on ORCID, so not in the file: ${R2}.`));
+    assert.ok(text.includes("1 repeated iD removed."));
+    assert.ok(!text.includes("\uFEFF"), "the reply's copy has no byte order mark");
+  });
+});
+
+test("a CSV with nothing listed yet says how to make a list", async () => {
+  await run([], async ({ client }) => {
+    const result = await client.callTool({ name: "orcid_export_csv", arguments: {} });
+    assert.equal(result.isError, true);
+    assert.match(textOf(result), /No list of people to export yet/);
   });
 });

@@ -10,6 +10,8 @@ const CATEGORY_OF_TOOL: Record<string, { category: Category; label: string }> = 
   orcid_read_funding: { category: "funders", label: "Funding" },
   orcid_export_ris: { category: "works", label: "Export" },
   orcid_export_bibtex: { category: "works", label: "Export" },
+  orcid_check_conflicts: { category: "authors", label: "Conflicts" },
+  orcid_export_csv: { category: "authors", label: "Export" },
 };
 
 /** The kind of thing a tool's view shows, and its colour group. */

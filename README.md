@@ -25,8 +25,10 @@ A record shows only what its owner added and made public. Many hold a name and n
 | `orcid_read_funding` | The grants, contracts and awards on a record, with funder, dates and grant numbers |
 | `orcid_export_ris` | Export works as RIS: the list last shown, works named by put-code, or a whole record |
 | `orcid_export_bibtex` | The same as BibTeX, with keys that do not clash with ones you already use |
+| `orcid_check_conflicts` | Check possible reviewers against the authors of a manuscript or grant (or a panel against applicants) for conflicts of interest: the works each pair both list and the organisations both were at in the same years, within the last few years. Reviewers default to the people last listed |
+| `orcid_export_csv` | Export the people last listed (or given iDs) as a CSV spreadsheet: names, iDs, organisations, public emails, and the figures the list gave each person |
 
-Five of the eight have the names of the tools in the Python [orcid-mcp-server](https://github.com/SMABoundless/orcid-mcp-server), so prompts written for it keep working. `orcid_read_funding`, `orcid_find_experts` and `orcid_snowball` are new.
+Five of the ten have the names of the tools in the Python [orcid-mcp-server](https://github.com/SMABoundless/orcid-mcp-server), so prompts written for it keep working. `orcid_read_funding`, `orcid_find_experts`, `orcid_snowball`, `orcid_check_conflicts` and `orcid_export_csv` are new.
 
 ### What changed from the Python server
 
@@ -49,6 +51,8 @@ Five of the eight have the names of the tools in the Python [orcid-mcp-server](h
 | Works | `orcid_read_works` | Show one type, re-sort, page, open abstracts, follow DOI and library links, tick works across pages and export them as RIS or BibTeX |
 | Funding | `orcid_read_funding` | Read each item's funder, dates and grant number, and follow the link to the funder's page for it |
 | Export | the two export tools | Download the file or copy its text |
+| Conflicts | `orcid_check_conflicts` | Each reviewer with a possible conflict, and the evidence for each author: the shared works, linked, and each shared organisation with its years, what each person was there and the department when both name it. Below, the reviewers with nothing in common, and any record that could not be read |
+| CSV | `orcid_export_csv` | Download the spreadsheet or copy its text, with a table of its first rows |
 
 Views arrive folded to one labelled line, so a conversation with many results stays readable; press a line to open it. Nothing is fetched in the background: a view asks ORCID for more only when you press something.
 
@@ -227,6 +231,34 @@ Each person comes back with their ORCID names and organisations, and OpenAlex's 
 - Counts are a floor: coauthors without an ORCID iD, or who do not list the work on their record, are not found.
 - If one search fails, the reply says how many failed and carries on; if all fail, it reports ORCID's error.
 
+### Checking for conflicts of interest
+
+`orcid_check_conflicts` reads the record of every author (up to 20) and every possible reviewer (up to 50), about a tenth of a second each, and compares each pair:
+
+- **Shared works**: both list a work published in the years checked, with the same DOI, or the same title within a year of each other. Titles under 20 characters or three words ("Editorial") are not compared.
+- **Shared organisations**: both were at one organisation in overlapping years within the window, matched by ROR or other identifier, else by name ("The" and punctuation aside). Employment, education, qualifications and invited positions count; memberships and service do not. An entry without dates counts as all the time; the same department, when both name it, is shown.
+
+| Argument | What it does |
+|---|---|
+| `authors` | The authors' or applicants' iDs |
+| `reviewers` | The possible reviewers' iDs. Leave out to check the first 50 people `orcid_search`, `orcid_find_experts` or `orcid_snowball` last listed |
+| `years` | Years back from this year: 4 by default, as the NSF's 48 months |
+
+The reply gives the evidence, not a verdict: the policy that applies decides. A clear result means only that the records show nothing in common: advisors and students, family, money and friendships are not on ORCID, and an empty record shows nothing at all. Records read are kept for 10 minutes, so a second check with a changed list reads only the new people.
+
+### Spreadsheets of people
+
+`orcid_export_csv` saves the people last listed by `orcid_search`, `orcid_find_experts`, `orcid_snowball` or `orcid_check_conflicts` as a CSV file (UTF-8 with a byte order mark, so Excel reads accented names). Every row has rank, name, iD, its address, given and family names, organisations and public emails; then come the list's own columns:
+
+| List | Extra columns |
+|---|---|
+| Screened experts | works, matching works (in all years and in the years asked for), recent matching works, first and last matching year, current positions |
+| Experts ranked by OpenAlex | OpenAlex ID, matching works, works, citations, h-index, institutions |
+| Snowball | shared works, latest shared year, how found, shared titles |
+| Conflict check | the result, number of conflicts, with whom, shared works and shared organisations; added to the list that was checked, when the reviewers came from one |
+
+The file holds the whole list, not only the page shown, except for a search without ranking, which keeps the page shown. `orcid_ids` exports given people instead, looked up 50 to a search. A cell that would start a formula (`=`, `+`, `-`, `@`) is started with an apostrophe.
+
 ### Works
 
 - A record lists each work as a summary. With `details` on (the default), the works on the page are read in full, for contributors and abstracts, in one further request.
@@ -241,7 +273,7 @@ In order of preference, the export tools take: the works named by `put_codes`; e
 
 ### What the server keeps
 
-Nothing is written to disk. While it runs, the server holds in memory the last eight records read, for ten minutes each (so reading a profile and then listing its works asks ORCID once), up to 3,000 works it has read in full (so paging back and exporting do not fetch them again), and the last list of works shown (for "export those"). All are gone when the server stops.
+Nothing is written to disk. While it runs, the server holds in memory the last eight records read, for ten minutes each (so reading a profile and then listing its works asks ORCID once), up to 3,000 works it has read in full (so paging back and exporting do not fetch them again), the last list of works and the last list of people shown (for "export those" and "check those"), and up to 200 records read for conflict checks, for ten minutes each. All are gone when the server stops.
 
 ### Other services contacted
 
@@ -257,7 +289,7 @@ The views load nothing from the network: fonts are built in. Links you press ope
 npm test                # offline: unit tests, and end-to-end tests with ORCID replaced by canned replies
 npm run typecheck:test  # type-checks the tests and scripts, which neither npm test nor the build does
 npm run build           # type-checks the views against the server's output types, then builds everything
-npm run test:live       # ten checks against the real ORCID and OpenAlex, using its own example record; needs the network
+npm run test:live       # eleven checks against the real ORCID and OpenAlex, using its own example record; needs the network
 npm run preview         # writes dist/preview/*.html: each view with made-up data, to open in a browser
 ```
 
@@ -267,7 +299,7 @@ The preview pages check layout and colour only. Links, the clipboard, downloads 
 
 ### Layout
 
-- `server/tools/` holds the tools; `server/services/` the ORCID client, the query builder, the readers for records, works and funding, and the RIS and BibTeX writers; `server/output-types.ts` the structured data each tool returns.
+- `server/tools/` holds the tools; `server/services/` the ORCID client, the query builder, the readers for records, works and funding, screening, snowballing, OpenAlex ranking, the conflict check, and the RIS, BibTeX and CSV writers; `server/output-types.ts` the structured data each tool returns.
 - `ui/` holds one page per tool and `ui/shared/` the components and styles. Each view is built into a single self-contained HTML file with fonts inlined, because views run in a sandboxed frame with no network.
 - The look is a house style shared with sibling apps. An app sets only `--app-accent` and `--app-accent-soft` at the top of `ui/shared/styles/base.css`.
 

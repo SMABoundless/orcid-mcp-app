@@ -444,3 +444,15 @@ a.badge:hover { text-decoration: none; filter: brightness(0.97); }
 .network-pick { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--oa-border-subtle); font-size: 0.8125rem; }
 .snowball-on { margin-top: 6px; }
 .oa-profile { display: inline-block; margin-top: 4px; font-size: 0.8125rem; }
+
+/* ---------- People as a spreadsheet ---------- */
+.csv-scroll { overflow: auto; max-height: 420px; margin-bottom: 8px; border: 1px solid var(--oa-border); border-radius: var(--oa-radius); }
+.csv-table { border-collapse: collapse; font-size: 0.75rem; line-height: 1.4; min-width: 100%; }
+.csv-table th, .csv-table td { padding: 6px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--oa-border-subtle); }
+.csv-table th { position: sticky; top: 0; background: var(--oa-bg-secondary); font-family: var(--oa-font-mono); font-weight: 500; white-space: nowrap; color: var(--oa-text-secondary); }
+.csv-table td { max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--oa-text); font-variant-numeric: tabular-nums; }
+.csv-table tbody tr:last-child td { border-bottom: none; }
+
+/* ---------- Conflicts of interest ---------- */
+.conflict-orgs { margin: 4px 0; }
+.conflict-orgs li { padding: 4px 0; }

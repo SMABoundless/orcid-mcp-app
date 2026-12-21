@@ -22,11 +22,12 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type {
-  CurrentPosition, ExpertPerson, PersonScreening, SnowballOutput, SnowballPerson,
+  ConflictPerson, ConflictsOutput, CsvOutput, CurrentPosition, ExpertPerson, PersonScreening, SnowballOutput, SnowballPerson,
   AffiliationOutput, ExpertsOutput, ExportOutput, FundingListOutput, FundingOutput, OrganizationOutput, PersonOutput, RecordOutput, SearchOutput, WorkOutput, WorksOutput,
 } from "../server/output-types.js";
 import { AFFILIATION_LABELS } from "../server/constants.js";
 import { exportFile } from "../server/services/export.js";
+import { expertRows, toCsv } from "../server/services/people-csv.js";
 import { checkCharacter } from "../server/services/ids.js";
 import { typeCounts, typeLabel, yearSpan } from "../server/services/works.js";
 
@@ -339,6 +340,54 @@ const exported = (format: "ris" | "bibtex"): ExportOutput => {
   };
 };
 
+const party = (n: number, name: string, organizations: string[], conflicts = 0, error: string | null = null): ConflictPerson => ({
+  orcid: iD(n), deprecated_id: null, url: `https://orcid.org/${iD(n)}`, name, organizations, works_in_window: 12, conflicts, error,
+});
+
+const conflicts: ConflictsOutput = {
+  years: 4, from: 2022, to: 2026,
+  authors: [party(1, "Ada M. Example", ["University of Examples"], 2), party(30, "Bram Placeholder", ["Institute of Placeholders"], 1)],
+  reviewers: [
+    party(31, "Carla Sample", ["University of Examples"], 2),
+    party(32, "Dov Mockford", ["Mockford College"], 1),
+    party(33, "Esi Preview", ["Preview Data Laboratory"]),
+    party(34, "Femi Template", ["Sampleton City Library"]),
+    party(35, "Gita Dummy", []),
+    party(36, "Record not read", [], 0, "ORCID has no record of ORCID iD " + iD(36) + "."),
+  ],
+  reviewers_from: "list",
+  list_label: "experts on “scoping review”, ranked by OpenAlex",
+  list_left_out: 0,
+  pairs: [
+    {
+      author: iD(1), reviewer: iD(31), work_count: 3,
+      works: [
+        { title: "Placeholder text in systematic searching: a scoping review", year: 2025, doi: "10.5555/preview.1", url: "https://doi.org/10.5555/preview.1" },
+        { title: "Made-up methods for sample studies", year: 2024, doi: "10.5555/preview.2", url: "https://doi.org/10.5555/preview.2" },
+        { title: "How long can a paragraph run?", year: 2023, doi: null, url: null },
+      ],
+      organizations: [{ organization: "University of Examples", id_url: "https://ror.org/000example", from: 2021, to: null, author_kind: "employment", author_role: "Associate Professor", reviewer_kind: "employment", reviewer_role: "Librarian", department: "Department of Sample Studies" }],
+    },
+    {
+      author: iD(30), reviewer: iD(31), work_count: 0, works: [],
+      organizations: [{ organization: "Institute of Placeholders", id_url: null, from: 2022, to: 2023, author_kind: "employment", author_role: "Research Fellow", reviewer_kind: "education", reviewer_role: "PhD", department: null }],
+    },
+    {
+      author: iD(1), reviewer: iD(32), work_count: 1, organizations: [],
+      works: [{ title: "Sample studies at Mockford: ten years on", year: 2022, doi: "10.5555/preview.3", url: "https://doi.org/10.5555/preview.3" }],
+    },
+  ],
+  pairs_checked: 10,
+  same_person: [],
+};
+
+const csvList = expertRows(rankedExperts.people);
+const csvFile = toCsv(csvList.rows, csvList.columns);
+const csv: CsvOutput = {
+  format: "csv", filename: "orcid-people-2026-12-20.csv", mime_type: "text/csv", content: csvFile.content, records: csvList.rows.length, columns: csvFile.columns,
+  list_label: "experts on “scoping review”, ranked by OpenAlex", list_tool: "orcid_find_experts", not_found: [], duplicates_removed: 0, exported_at: "2026-12-20T12:00:00.000Z",
+};
+
 const PAGES: Record<string, { view: string; data: object }> = {
   search: { view: "search", data: search },
   "search-affiliation": { view: "search", data: { ...search, query: "University of Examples", search_type: "affiliation", solr_query: 'affiliation-org-name:"University of Examples"', page: { offset: 25, count: people.length, rows: 25, total: 19_697, next: 50 }, capped: true } satisfies SearchOutput },
@@ -387,6 +436,12 @@ const PAGES: Record<string, { view: string; data: object }> = {
   "funding-none": { view: "funding", data: { ...fundings, total: 0, fundings: [] } satisfies FundingListOutput },
   "export-ris": { view: "export-ris", data: exported("ris") },
   "export-bibtex": { view: "export-bibtex", data: exported("bibtex") },
+  conflicts: { view: "check-conflicts", data: conflicts },
+  "conflicts-clear": {
+    view: "check-conflicts",
+    data: { ...conflicts, authors: conflicts.authors.map((a) => ({ ...a, conflicts: 0 })), reviewers: conflicts.reviewers.slice(2, 5), reviewers_from: "given", list_label: null, pairs: [], pairs_checked: 6 } satisfies ConflictsOutput,
+  },
+  "export-csv": { view: "export-csv", data: csv },
 };
 
 // A view can also be shown with data saved from a real call:

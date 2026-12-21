@@ -13,6 +13,7 @@ import { clearScreening } from "../../server/services/screen.js";
 import { clearSnowballs } from "../../server/services/snowball.js";
 import { clearRankings } from "../../server/services/ranking.js";
 import { clearStore } from "../../server/services/store.js";
+import { clearConflicts } from "../../server/services/conflicts.js";
 import { clearWorks } from "../../server/services/works.js";
 
 export interface Call {
@@ -58,6 +59,7 @@ function forget(): void {
   clearRankings();
   clearWorks();
   clearStore();
+  clearConflicts();
 }
 
 /**

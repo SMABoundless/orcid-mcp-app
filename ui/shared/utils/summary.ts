@@ -2,7 +2,7 @@
 // result, and anything the reader should not miss while the view is shut.
 //
 // Every function here is pure, so the labels can be tested without a browser.
-import type { ExpertsOutput, ExportOutput, FundingListOutput, OffsetPage, RecordOutput, SearchOutput, SnowballOutput, WorksOutput } from "../../../server/output-types";
+import type { ConflictsOutput, CsvOutput, ExpertsOutput, ExportOutput, FundingListOutput, OffsetPage, RecordOutput, SearchOutput, SnowballOutput, WorksOutput } from "../../../server/output-types";
 
 export interface SummaryAlert {
   /** bad: something is wrong. warn: worth a look. */
@@ -108,8 +108,29 @@ function exported(d: ExportOutput): ViewSummary {
   };
 }
 
+function conflicts(d: ConflictsOutput): ViewSummary {
+  const read = d.reviewers.filter((r) => !r.error);
+  const found = read.filter((r) => r.conflicts > 0).length;
+  const unread = [...d.authors, ...d.reviewers].filter((p) => p.error).length;
+  const title = `Conflicts: ${count(read.length, "reviewer")} · ${count(d.authors.length, "author")}`;
+  const alerts: SummaryAlert[] = [];
+  if (found > 0) alerts.push({ tone: "warn", text: count(found, "possible conflict") });
+  if (unread > 0) alerts.push({ tone: "bad", text: `${num(unread)} not read` });
+  return { title, facts: present([found === 0 && "No conflicts found", `since ${d.from}`]), alerts };
+}
+
+function csvExport(d: CsvOutput): ViewSummary {
+  const title = "CSV export";
+  if (d.records === 0) return { title, facts: [], alerts: [{ tone: "warn", text: "Nothing to export" }] };
+  return {
+    title,
+    facts: present([count(d.records, "person", "people"), shorten(d.list_label, 50)]),
+    alerts: d.not_found.length > 0 ? [{ tone: "warn", text: `${num(d.not_found.length)} not found` }] : [],
+  };
+}
+
 /** The tools that have a label of their own below */
-export const SUMMARIZED_TOOLS = ["orcid_search", "orcid_find_experts", "orcid_snowball", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex"];
+export const SUMMARIZED_TOOLS = ["orcid_search", "orcid_find_experts", "orcid_snowball", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex", "orcid_check_conflicts", "orcid_export_csv"];
 
 /** The folded label for a tool's result. An unknown tool gets its own name. */
 export function summarize(toolName: string, data: unknown, _args: Args = {}): ViewSummary {
@@ -122,6 +143,8 @@ export function summarize(toolName: string, data: unknown, _args: Args = {}): Vi
     case "orcid_read_funding": return funding(data as FundingListOutput);
     case "orcid_export_ris":
     case "orcid_export_bibtex": return exported(data as ExportOutput);
+    case "orcid_check_conflicts": return conflicts(data as ConflictsOutput);
+    case "orcid_export_csv": return csvExport(data as CsvOutput);
     default: return { title: toolName, facts: [], alerts: [] };
   }
 }
