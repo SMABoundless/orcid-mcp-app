@@ -55,7 +55,7 @@ Five of the thirteen have the names of the tools in the Python [orcid-mcp-server
 | Researchers | `orcid_search` | Read each person's names and organisations, copy an iD, open a person's profile or works under their card, page, see the query that was sent to ORCID |
 | Experts | `orcid_find_experts` | The same cards as Researchers, with the topic, the filters as applied, and any note on how the search was read. Screened, each card adds the person's matching works, a bar for each year, their current positions and their latest matching titles, and the list says how many candidates were read and why the others were left out |
 | Snowball | `orcid_snowball` | A network of the researcher and the 30 people sharing most works with them: nearer and larger for more shared works, with lines between people who share works with each other; choose a circle to snowball from that person. Below it, the same cards as Researchers, each with the works shared and how the person was found |
-| Researcher | `orcid_read_record` | Read the profile; press the count of works or funding to open the list in place; copy the iD and other identifiers |
+| Researcher | `orcid_read_record` | Its folded line names the person's main current employer (the organisation with most current posts, then the longest held). Read the profile; press the count of works or funding to open the list in place; copy the iD and other identifiers |
 | Works | `orcid_read_works` | Show one type, re-sort, page, open abstracts, follow DOI and library links, tick works across pages and export them as RIS or BibTeX |
 | Funding | `orcid_read_funding` | Read each item's funder, dates and grant number, and follow the link to the funder's page for it |
 | Export | the two export tools | Download the file or copy its text |
@@ -81,6 +81,8 @@ npm install
 npm run build
 ```
 
+That builds the latest code on `main`. For a fixed version, check out a release before `npm install`, e.g. `git checkout v0.8.1`; the [releases](https://github.com/SMABoundless/orcid-mcp-app/releases) list what changed in each.
+
 ## Use with Claude Desktop
 
 Add this to `claude_desktop_config.json` (on macOS: `~/Library/Application Support/Claude/`), then restart Claude Desktop:
@@ -97,6 +99,8 @@ Add this to `claude_desktop_config.json` (on macOS: `~/Library/Application Suppo
 ```
 
 If the Python orcid-mcp-server is also configured, replace it with this one: the tool names are the same. Its `ORCID_CLIENT_ID` and `ORCID_CLIENT_SECRET` can stay in `env`, or go.
+
+Claude Desktop remembers whether each tool is switched on by the entry's name and the tool's name. If you reuse the Python server's entry name and had switched any of its tools off, they stay off here, and Claude will not see them (it may say, for example, that there is no name search). Check that all of the entry's tools are switched on in Claude Desktop.
 
 ## Use with Claude Code
 
