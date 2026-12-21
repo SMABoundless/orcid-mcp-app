@@ -1,5 +1,5 @@
 export const SERVER_NAME = "orcid-mcp-app";
-export const SERVER_VERSION = "0.7.0";
+export const SERVER_VERSION = "0.8.0";
 
 /** ORCID's Public API. It answers without credentials; with them it allows more reads a day. */
 export const API_URL = "https://pub.orcid.org/v3.0";
@@ -255,3 +255,10 @@ export const PANEL_BALANCE_PLACES = 5;
 /** Years since the earliest dated work that mark mid and senior career */
 export const CAREER_MID_YEARS = 10;
 export const CAREER_SENIOR_YEARS = 20;
+
+/** People whose works one collection reads, and the works it lists per page */
+export const COLLECT_MAX_PEOPLE = 50;
+/** How a collection of works is ordered: newest first, works most people list first, or by title */
+export const COLLECT_SORTS = ["newest", "most_listed", "title"] as const;
+/** Collections kept for export by their id */
+export const COLLECTIONS_KEPT = 4;

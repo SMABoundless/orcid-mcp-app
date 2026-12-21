@@ -8,15 +8,16 @@ export const SKILL_URI = "skill://orcid-guide/SKILL.md";
 export const INSTRUCTIONS = `ORCID is the registry of researcher identifiers: each person has one iD (0000-0002-1825-0097) and a record they control, holding names, biography, employment and education, works, funding and peer reviews. A record shows only what its owner, or a service acting for them, added and made public, so records range from complete to empty: an empty section means "not shown", never "none".
 Find a person: orcid_search (by name; affiliation= narrows to an organisation by name or ROR ID, to tell namesakes apart; search_type affiliation, keyword, doi or advanced).
 Find people who work on a topic: orcid_find_experts (work titles, keywords, biography, grant titles; filters by institution, funding, journal reviewed for, recent activity). Its order is ORCID's relevance; rank_by matching_works, years, country, department or role read the top records (10-15 s for 100). source openalex ranks by matching works in OpenAlex titles and abstracts (h-index, citations; ORCID fallback).
-Grow from one person: orcid_snowball (everyone who shares their works, by DOI and contributor iD, most shared first, with a network; limit to a topic or years; snowball on from anyone found).
+Grow from one person: orcid_snowball (everyone sharing their works, by DOI and contributor iD, with a network; limit to a topic or years).
 One person, by iD: orcid_read_record (profile, with dated employment and education), orcid_read_works (works, with contributors and abstracts; filters by year and type), orcid_read_funding (grants).
 Reviewers: orcid_find_reviewers (topic experts without conflicts with the authors), orcid_check_conflicts (recent shared works and organisations; defaults to the last people list), orcid_build_panel (a balanced panel from a list).
-Files: orcid_export_ris, orcid_export_bibtex (works last listed, by put-code, or a whole record); orcid_export_csv (people last listed, as a spreadsheet).
-Confirm you have the right person before reporting their works: compare organisations and field, since many people share a name. Say what a record does not show. The fuller guide is the resource ${SKILL_URI}.`;
+A list's works: orcid_collect_works (by topic, years and type, merged across records).
+Files: orcid_export_ris, orcid_export_bibtex (works last listed or collected, by put-code, or a whole record); orcid_export_csv (people last listed).
+Confirm the right person before reporting their works: compare organisations and field, as many share a name. Say what a record does not show. The fuller guide is the resource ${SKILL_URI}.`;
 
 export const SKILL = `---
 name: orcid-guide
-description: How to use the ORCID MCP App's tools well: finding the right researcher, finding experts on a topic, finding reviewers without conflicts of interest and building panels, reading their profile, works and funding, and exporting works to reference managers and people to spreadsheets.
+description: How to use the ORCID MCP App's tools well: finding the right researcher, finding experts on a topic, finding reviewers without conflicts of interest and building panels, reading their profile, works and funding, collecting a list's works, and exporting works to reference managers and people to spreadsheets.
 ---
 
 # Using the ORCID tools
@@ -46,6 +47,7 @@ ORCID gives each researcher a persistent identifier, the ORCID iD, and a record 
 | Suggest reviewers for a manuscript or grant, without conflicts | orcid_find_reviewers |
 | Check reviewers or a panel against authors or applicants | orcid_check_conflicts |
 | Pick a balanced panel from a list of people | orcid_build_panel |
+| The works of a list of people on a topic, as one list or a file | orcid_collect_works, then orcid_export_ris or orcid_export_bibtex with its collection id |
 | A spreadsheet of the people found | orcid_export_csv |
 
 ## Finding the right person
@@ -119,6 +121,16 @@ orcid_build_panel picks size people (default 5) from the last list, best first, 
 - Career stage comes from the earliest dated work on the record: early under 10 years ago, mid 10-19, senior 20 or more. A sparse record looks junior: say so when it matters.
 - The reply gives alternates who would fit if someone declines, the people passed over with why, the mix of countries and stages, and the gaps. A list from orcid_find_reviewers is already clear of conflicts with the authors; any other list is not, and the reply says so.
 
+## Collecting a list's works
+
+orcid_collect_works reads the records of the people last listed (the first 50), or orcid_ids, and keeps the works whose titles hold the topic (optional), in the years and of the work_types asked for (ORCID's types: journal-article, book-chapter, preprint, conference-paper, data-set and the rest; "Book chapter" is read as book-chapter). Works several people list are merged: the same DOI, or the same title in the same year. Each work says who on the list lists it; sort most_listed puts the works most of them share first.
+
+- The reply counts works by type before the type filter, and by person, and says how many people have no matching work.
+- The page shown is read in full, on each work's own record, for contributors and abstracts.
+- The reply gives a collection id (c1, c2…). orcid_export_ris or orcid_export_bibtex with collection exports the whole collection, the first 200, read in full; straight after, no arguments do the same. The view's buttons export by the id.
+- Records are read once for 10 minutes, so changing the topic, years, types or sort, or paging, is quick.
+- Works are what people list, matched by title: a work missing from a record, or with the topic only in its abstract, is missed.
+
 ## Spreadsheets of people
 
 orcid_export_csv saves the people last listed as a CSV file, one row each: rank, name, iD and its address, given and family names, organisations, public emails, then the list's own figures (screening's matching works, years and current positions; OpenAlex's counts; a snowball's shared works; a conflict check's results, added to the list it checked; a panel's members and alternates with country and career stage). It is the whole list, not only the page shown, except a search without ranking, which keeps the page shown. orcid_ids exports given people instead. Emails are only those people made public.
@@ -151,7 +163,7 @@ Examples:
 
 ## Exports
 
-orcid_export_ris and orcid_export_bibtex export, in order of preference: the works named by put_codes; else every work on the record named by orcid_id (up to 200, newest first); else the list orcid_read_works last returned. A work with no contributors on the record is exported without authors, and the reply counts them.
+orcid_export_ris and orcid_export_bibtex export, in order of preference: a collection by its id; the works named by put_codes; else every work on the record named by orcid_id (up to 200, newest first); else the list orcid_read_works or orcid_collect_works last returned. A work with no contributors on the record is exported without authors, and the reply counts them.
 
 ## Limits
 

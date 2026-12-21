@@ -7,12 +7,13 @@ import { dedupe, exportFile } from "../services/export.js";
 import { InputError } from "../services/ids.js";
 import { loadRecord } from "../services/records.js";
 import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
-import { lastWorks } from "../services/store.js";
+import { collection, lastWorks, type WorksList } from "../services/store.js";
 import { summaryWorks, withDetails, type WorkRecord } from "../services/works.js";
 import { OrcidIdSchema, PutCodeSchema } from "./schemas.js";
 import { num } from "./search.js";
 
-const COMMON_ARGS = `  - orcid_id (string, optional): whose works to export. Leave out, with put_codes left out too, to export the works orcid_read_works last listed.
+const COMMON_ARGS = `  - orcid_id (string, optional): whose works to export. Leave out, with put_codes left out too, to export the works orcid_read_works or orcid_collect_works last listed.
+  - collection (string, optional): the id orcid_collect_works gave a collection of works from many records, to export it (up to ${EXPORT_MAX_WORKS}, in its order)
   - put_codes (array, optional): the works to export, by the put-code orcid_read_works gives each (up to ${EXPORT_MAX_WORKS}). With orcid_id and no put_codes, every work on the record is exported, up to ${EXPORT_MAX_WORKS}, newest first.
   - include_abstracts (boolean): include abstracts where the record has them (default true)
   - include_file (boolean, optional): put the file's text in the reply. Defaults to true for up to ${INLINE_FILE_MAX_RECORDS} records; above that the view's Download button saves it.`;
@@ -21,6 +22,7 @@ const NOTE = `Authors are the contributors the record names, or the authors in t
 
 interface ExportArgs {
   orcid_id?: string;
+  collection?: string;
   put_codes?: string[];
   include_abstracts: boolean;
   include_file?: boolean;
@@ -35,11 +37,30 @@ interface Gathered {
   leftOut: number;
 }
 
+/** A list's works in full. A collection's are read on each work's own record, the most one export holds, in its order. */
+async function listInFull(list: WorksList): Promise<Gathered> {
+  if (!list.owners) return { orcid: list.orcid, works: await withDetails(list.orcid!, list.works), notFound: [], leftOut: 0 };
+  const works = list.works.slice(0, EXPORT_MAX_WORKS);
+  const owners = list.owners.slice(0, EXPORT_MAX_WORKS);
+  const full = new Map<string, WorkRecord>();
+  for (const owner of new Set(owners)) {
+    const mine = works.filter((_w, i) => owners[i] === owner);
+    for (const w of await withDetails(owner, mine)) full.set(`${owner}/${w.put_code}`, w);
+  }
+  return { orcid: null, works: works.map((w, i) => full.get(`${owners[i]}/${w.put_code}`) ?? w), notFound: [], leftOut: list.works.length - works.length };
+}
+
 async function gather(args: ExportArgs): Promise<Gathered> {
   const codes = args.put_codes ?? [];
+  if (args.collection) {
+    if (args.orcid_id || codes.length > 0) throw new InputError("collection names a whole collection: leave out orcid_id and put_codes with it.");
+    const kept = collection(args.collection);
+    if (!kept) throw new InputError(`No collection "${args.collection}" is kept: collections are kept while the server runs, the last few only. Run orcid_collect_works again.`);
+    return listInFull(kept.list);
+  }
   if (!args.orcid_id && codes.length === 0) {
     const last = lastWorks();
-    return last ? { orcid: last.orcid, works: await withDetails(last.orcid, last.works), notFound: [], leftOut: 0 } : { orcid: null, works: [], notFound: [], leftOut: 0 };
+    return last ? listInFull(last) : { orcid: null, works: [], notFound: [], leftOut: 0 };
   }
   // Put-codes alone refer to the record last listed
   const whose = args.orcid_id ?? lastWorks()?.orcid;
@@ -77,7 +98,11 @@ async function runExport(format: "ris" | "bibtex", args: ExportArgs) {
   const inline = args.include_file ?? works.length <= INLINE_FILE_MAX_RECORDS;
   const lines = [`${file.label} export: ${num(works.length)} record${works.length === 1 ? "" : "s"}${gathered.orcid ? ` from the record of ${gathered.orcid}` : ""}, as ${file.filename}.`];
   if (removed > 0) lines.push(`${num(removed)} repeated record${removed === 1 ? "" : "s"} removed.`);
-  if (gathered.leftOut > 0) lines.push(`The record holds ${num(gathered.leftOut)} more: one export holds ${EXPORT_MAX_WORKS}, the newest. Name the others by put_codes to export them.`);
+  if (gathered.leftOut > 0) {
+    lines.push(gathered.orcid
+      ? `The record holds ${num(gathered.leftOut)} more: one export holds ${EXPORT_MAX_WORKS}, the newest. Name the others by put_codes to export them.`
+      : `The collection holds ${num(gathered.leftOut)} more: one export holds the first ${EXPORT_MAX_WORKS}. Narrow it (years, work types) to export the rest.`);
+  }
   const bare = works.filter(w => w.contributor_count === 0).length;
   if (bare > 0) lines.push(`${num(bare)} record${bare === 1 ? " has" : "s have"} no authors: the ORCID record names none for ${bare === 1 ? "it" : "them"}.`);
   if (missing) lines.push(missing);
@@ -88,6 +113,7 @@ async function runExport(format: "ris" | "bibtex", args: ExportArgs) {
 
 const exportSchema = {
   orcid_id: OrcidIdSchema.optional(),
+  collection: z.string().trim().regex(/^c\d{1,9}$/).optional().describe("A collection's id, from orcid_collect_works"),
   put_codes: z.array(PutCodeSchema).min(1).max(EXPORT_MAX_WORKS).optional().describe(`The works to export, by put-code (up to ${EXPORT_MAX_WORKS})`),
   include_abstracts: z.boolean().default(true).describe("Include abstracts (default true)"),
   include_file: z.boolean().optional().describe(`Put the file's text in the reply (default: only up to ${INLINE_FILE_MAX_RECORDS} records)`),
@@ -96,7 +122,7 @@ const exportSchema = {
 export function registerExportTools(server: McpServer): void {
   registerAppTool(server, "orcid_export_ris", {
     title: "Export Works as RIS",
-    description: `Export works from an ORCID record as an RIS file, for Zotero, EndNote, Mendeley and most reference managers. With no arguments it exports the works orcid_read_works last listed. ${NOTE}
+    description: `Export works from an ORCID record as an RIS file, for Zotero, EndNote, Mendeley and most reference managers. With no arguments it exports the works orcid_read_works or orcid_collect_works last listed. ${NOTE}
 
 Args:
 ${COMMON_ARGS}
@@ -115,7 +141,7 @@ Returns: the file, with counts of records and of repeats removed.`,
 
   registerAppTool(server, "orcid_export_bibtex", {
     title: "Export Works as BibTeX",
-    description: `Export works from an ORCID record as a BibTeX file, for LaTeX, Overleaf, JabRef and BibDesk. With no arguments it exports the works orcid_read_works last listed. Keys read like Haak2012Orcid (first author, year, first word of the title), in plain ASCII, made unique within the file with a, b, c. Accented letters are written as LaTeX commands and acronyms in titles are braced so styles keep their capitals. ${NOTE}
+    description: `Export works from an ORCID record as a BibTeX file, for LaTeX, Overleaf, JabRef and BibDesk. With no arguments it exports the works orcid_read_works or orcid_collect_works last listed. Keys read like Haak2012Orcid (first author, year, first word of the title), in plain ASCII, made unique within the file with a, b, c. Accented letters are written as LaTeX commands and acronyms in titles are braced so styles keep their capitals. ${NOTE}
 
 Args:
 ${COMMON_ARGS}

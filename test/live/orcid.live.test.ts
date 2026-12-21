@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createServer } from "../../server/create-server.js";
-import type { ConflictsOutput, CsvOutput, PanelOutput, ReviewersOutput, SnowballOutput, ExpertsOutput, ExportOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
+import type { CollectedWorksOutput, ConflictsOutput, CsvOutput, PanelOutput, ReviewersOutput, SnowballOutput, ExpertsOutput, ExportOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
 
 const CARBERRY = "0000-0002-1825-0097";
 
@@ -105,6 +105,17 @@ test("reviewers for a topic are found clear of the authors, and a panel is drawn
   assert.equal(p.people_from, "list");
   assert.ok(p.members.length > 0 && p.members.length <= 3);
   assert.ok(p.members.every(m => r.suggested.some(s => s.orcid === m.orcid)), "the panel comes from the suggestions");
+});
+
+test("the works of a topic's experts are collected, merged across their records and exported by the collection's id", async () => {
+  await call<ExpertsOutput>("orcid_find_experts", { topic: "scoping review", search_in: ["titles"], institution: "Northwestern University", count: 10 });
+  const c = await call<CollectedWorksOutput>("orcid_collect_works", { topic: "scoping review", count: 10 });
+  assert.ok(c.people_read > 0 && c.people_read <= 10);
+  assert.ok(c.page.total > 0, "Northwestern's people on the topic list works on it");
+  assert.ok(c.works.every(w => w.listed_by.length >= 1 && /scoping review/i.test(w.title + " " + (w.subtitle ?? ""))));
+  assert.equal(c.entries, c.page.total + c.repeats_merged);
+  const ris = await call<ExportOutput>("orcid_export_ris", { collection: c.collection, include_file: false });
+  assert.equal(ris.records + ris.duplicates_removed, Math.min(c.page.total, 200));
 });
 
 test("OpenAlex ranks a topic's authors at an institution, and ORCID supplies their profiles", async () => {

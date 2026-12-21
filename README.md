@@ -23,14 +23,15 @@ A record shows only what its owner added and made public. Many hold a name and n
 | `orcid_read_record` | A researcher's profile: names, biography, keywords, other identifiers, links, and each section of affiliations with dates; counts of works, funding and peer reviews |
 | `orcid_read_works` | A researcher's works, with contributors and abstracts where the record has them; filter by year and type, sort by date, title or type, page through them |
 | `orcid_read_funding` | The grants, contracts and awards on a record, with funder, dates and grant numbers |
-| `orcid_export_ris` | Export works as RIS: the list last shown, works named by put-code, or a whole record |
+| `orcid_collect_works` | Collect the works of a list of people (the last list, or given iDs) into one list: by topic in the title, years and work type, with works several of them list merged, and who lists each |
+| `orcid_export_ris` | Export works as RIS: the list last shown, a collection, works named by put-code, or a whole record |
 | `orcid_export_bibtex` | The same as BibTeX, with keys that do not clash with ones you already use |
 | `orcid_check_conflicts` | Check possible reviewers against the authors of a manuscript or grant (or a panel against applicants) for conflicts of interest: the works each pair both list and the organisations both were at in the same years, within the last few years. Reviewers default to the people last listed |
 | `orcid_find_reviewers` | Suggest reviewers for a manuscript or grant: the topic's experts, ranked by OpenAlex or ORCID records, with anyone who published with an author or shared an organisation with one in recent years left out, and the evidence shown |
 | `orcid_build_panel` | Pick a balanced review panel from a ranked list: at most so many from one institution or country, no two recent coauthors, a spread of countries and career stages, with alternates and the panel's gaps |
 | `orcid_export_csv` | Export the people last listed (or given iDs) as a CSV spreadsheet: names, iDs, organisations, public emails, and the figures the list gave each person |
 
-Five of the twelve have the names of the tools in the Python [orcid-mcp-server](https://github.com/SMABoundless/orcid-mcp-server), so prompts written for it keep working. `orcid_read_funding`, `orcid_find_experts`, `orcid_snowball`, `orcid_check_conflicts`, `orcid_find_reviewers`, `orcid_build_panel` and `orcid_export_csv` are new.
+Five of the thirteen have the names of the tools in the Python [orcid-mcp-server](https://github.com/SMABoundless/orcid-mcp-server), so prompts written for it keep working. `orcid_read_funding`, `orcid_find_experts`, `orcid_snowball`, `orcid_check_conflicts`, `orcid_find_reviewers`, `orcid_build_panel`, `orcid_collect_works` and `orcid_export_csv` are new.
 
 ### What changed from the Python server
 
@@ -56,6 +57,7 @@ Five of the twelve have the names of the tools in the Python [orcid-mcp-server](
 | Conflicts | `orcid_check_conflicts` | Each reviewer with a possible conflict, and the evidence for each author: the shared works, linked, and each shared organisation with its years, what each person was there and the department when both name it. Below, the reviewers with nothing in common, and any record that could not be read |
 | Reviewers | `orcid_find_reviewers` | The same cards as Experts for the suggested reviewers, with the authors, how the candidates were ranked, and a folded list of those left out with what they share with an author |
 | Panel | `orcid_build_panel` | Each member with their place on the list, institution, country, career stage and why they were picked; the panel's mix of countries and stages, its gaps, alternates, and who was passed over and why |
+| Collected works | `orcid_collect_works` | The merged works with who on the list lists each, counts by type and by person, page through them, and export the whole collection as RIS or BibTeX |
 | CSV | `orcid_export_csv` | Download the spreadsheet or copy its text, with a table of its first rows |
 
 Views arrive folded to one labelled line, so a conversation with many results stays readable; press a line to open it. Nothing is fetched in the background: a view asks ORCID for more only when you press something.
@@ -268,6 +270,19 @@ The reply gives the evidence, not a verdict: the policy that applies decides. A 
 
 Career stage is read from the year of the earliest dated work on the record (early under 10 years ago, mid 10 to 19, senior 20 or more), so a sparse record looks junior. The reply names alternates who would fit if a member declines, the people passed over and why, and the panel's gaps: fewer members than asked, one country only, no early-career or senior member, members with no country or employment on their record.
 
+### Collecting a list's works
+
+`orcid_collect_works` reads the record of each person on the last list (the first 50), or of `orcid_ids`, and keeps the works that match:
+
+| Argument | What it does |
+|---|---|
+| `topic`, `synonyms` | Only works whose titles hold these words, matched as screening matches them. Leave out for every work |
+| `published_since`, `published_until` | Only works published in these years |
+| `work_types` | Only these ORCID types (`journal-article`, `book-chapter`, `preprint`, `data-set`…); "Book chapter" is read as `book-chapter` |
+| `sort` | `newest` (default), `most_listed` (works most people on the list share first) or `title` |
+
+Works with the same DOI, or the same title (20 characters and three words or more) in the same year, are one work, listed by everyone who has it; the copy kept is the one on the record of the first person on the list. The reply counts works by type before the type filter and by person. Each result gets a collection id; `orcid_export_ris` or `orcid_export_bibtex` with `collection` exports the whole collection (the first 200), each work read in full on its own record. The view's export buttons use the id, so a list shown in between does not change what they export.
+
 ### Spreadsheets of people
 
 `orcid_export_csv` saves the people last listed by `orcid_search`, `orcid_find_experts`, `orcid_snowball`, `orcid_check_conflicts`, `orcid_find_reviewers` or `orcid_build_panel` as a CSV file (UTF-8 with a byte order mark, so Excel reads accented names). Every row has rank, name, iD, its address, given and family names, organisations and public emails; then come the list's own columns:
@@ -293,11 +308,11 @@ The file holds the whole list, not only the page shown, except for a search with
 
 ### Exports
 
-In order of preference, the export tools take: the works named by `put_codes`; else every work on the record named by `orcid_id`, up to 200, newest first; else the list `orcid_read_works` last returned. A work the record names no contributors for is exported without authors, and the reply says how many. A file of more than 100 records is left out of the text reply unless `include_file` is true; the view's Download button always has it.
+In order of preference, the export tools take: a collection from `orcid_collect_works`, by its id; the works named by `put_codes`; else every work on the record named by `orcid_id`, up to 200, newest first; else the list `orcid_read_works` or `orcid_collect_works` last returned. A work the record names no contributors for is exported without authors, and the reply says how many. A file of more than 100 records is left out of the text reply unless `include_file` is true; the view's Download button always has it.
 
 ### What the server keeps
 
-Nothing is written to disk. While it runs, the server holds in memory the last eight records read, for ten minutes each (so reading a profile and then listing its works asks ORCID once), up to 3,000 works it has read in full (so paging back and exporting do not fetch them again), the last list of works and the last list of people shown (for "export those" and "check those"), and up to 200 records read for conflict checks, for ten minutes each. All are gone when the server stops.
+Nothing is written to disk. While it runs, the server holds in memory the last eight records read, for ten minutes each (so reading a profile and then listing its works asks ORCID once), up to 3,000 works it has read in full (so paging back and exporting do not fetch them again), the last list of works, the last four collections of works, the last list of people shown (for "export those" and "check those"), and up to 200 records read for conflict checks, for ten minutes each. All are gone when the server stops.
 
 ### Other services contacted
 
@@ -313,7 +328,7 @@ The views load nothing from the network: fonts are built in. Links you press ope
 npm test                # offline: unit tests, and end-to-end tests with ORCID replaced by canned replies
 npm run typecheck:test  # type-checks the tests and scripts, which neither npm test nor the build does
 npm run build           # type-checks the views against the server's output types, then builds everything
-npm run test:live       # twelve checks against the real ORCID and OpenAlex, using its own example record; needs the network
+npm run test:live       # thirteen checks against the real ORCID and OpenAlex, using its own example record; needs the network
 npm run preview         # writes dist/preview/*.html: each view with made-up data, to open in a browser
 ```
 

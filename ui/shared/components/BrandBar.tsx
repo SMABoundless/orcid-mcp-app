@@ -14,6 +14,7 @@ const CATEGORY_OF_TOOL: Record<string, { category: Category; label: string }> = 
   orcid_export_csv: { category: "authors", label: "Export" },
   orcid_find_reviewers: { category: "authors", label: "Reviewers" },
   orcid_build_panel: { category: "authors", label: "Panel" },
+  orcid_collect_works: { category: "works", label: "Works" },
 };
 
 /** The kind of thing a tool's view shows, and its colour group. */

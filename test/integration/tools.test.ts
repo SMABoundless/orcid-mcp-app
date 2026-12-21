@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EXPORT_MAX_WORKS } from "../../server/constants.js";
-import type { ConflictsOutput, CsvOutput, PanelOutput, ReviewersOutput, SnowballOutput, ExpertsOutput, ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
+import type { CollectedWorksOutput, ConflictsOutput, CsvOutput, PanelOutput, ReviewersOutput, SnowballOutput, ExpertsOutput, ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
 import { SKILL_URI } from "../../server/resources/skill.js";
 import { UI_FILES } from "../../server/resources/ui-resources.js";
 import { SUMMARIZED_TOOLS } from "../../ui/shared/utils/summary.js";
@@ -12,7 +12,7 @@ import {
   type Call, type Harness, type Route,
 } from "../helpers/harness.js";
 
-const TOOLS = ["orcid_search", "orcid_find_experts", "orcid_snowball", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex", "orcid_check_conflicts", "orcid_export_csv", "orcid_find_reviewers", "orcid_build_panel"];
+const TOOLS = ["orcid_search", "orcid_find_experts", "orcid_snowball", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex", "orcid_check_conflicts", "orcid_export_csv", "orcid_find_reviewers", "orcid_build_panel", "orcid_collect_works"];
 const ID = "0000-0002-1825-0097";
 const OTHER = "0000-0002-1694-233X";
 
@@ -38,7 +38,7 @@ const anyBulk = (id: string, make: (code: number) => Parameters<typeof fullWork>
 
 // ---------- What the server offers ----------
 
-test("the twelve tools are listed, read-only, described, each with its own view; the guide is a resource", async () => {
+test("the thirteen tools are listed, read-only, described, each with its own view; the guide is a resource", async () => {
   await run([], async ({ client }) => {
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map(t => t.name).sort(), [...TOOLS].sort());
@@ -1222,5 +1222,104 @@ test("a panel takes the list in order under the limits, lets someone who adds a 
     const tight = data<PanelOutput>(await client.callTool({ name: "orcid_build_panel", arguments: { orcid_ids: [ID, OTHER, R2, R5], size: 4, max_per_country: 1 } }));
     assert.deepEqual(tight.members.map(m => m.name), ["Ann Panel"], "Ben shares her institution, the US is full, Eli published with her");
     assert.equal(tight.gaps[0], "Only 1 of 4 could be picked from 4 within these limits; of the others, 1 at an institution already on the panel, 1 from a country at its limit, 1 published with a member.");
+  });
+});
+
+// ---------- Works collected from many records ----------
+
+const collectRoutes = (): Route[] => [
+  {
+    name: "ada", match: api(`/${ID}/record`),
+    reply: record(ID, {
+      given: "Ada", family: "First",
+      works: [
+        workGroup(workSummary({ code: 1, title: "A scoping review of shared things", doi: "10.5555/SHARED", date: "2024" })),
+        workGroup(workSummary({ code: 2, title: "Scoping reviews without a DOI at all", doi: null, date: "2023", type: "book-chapter" })),
+        workGroup(workSummary({ code: 3, title: "Something else entirely", doi: "10.5555/else", date: "2024" })),
+        workGroup(workSummary({ code: 4, title: "An old scoping review", doi: "10.5555/old", date: "2010" })),
+      ],
+    }),
+  },
+  {
+    name: "bea", match: api(`/${OTHER}/record`),
+    reply: record(OTHER, {
+      given: "Bea", family: "Second",
+      works: [
+        workGroup(workSummary({ code: 11, title: "A scoping review of shared things", doi: "10.5555/shared", date: "2024" })),
+        workGroup(workSummary({ code: 12, title: "SCOPING REVIEWS WITHOUT A DOI AT ALL", doi: null, date: "2023", type: "book-chapter" })),
+        workGroup(workSummary({ code: 13, title: "A scoping review preprint", doi: "10.5555/pre", date: "2025", type: "preprint" })),
+      ],
+    }),
+  },
+  { name: "cy", match: api(`/${R2}/record`), reply: record(R2, { given: "Cy", family: "Third", works: [workGroup(workSummary({ code: 21, title: "Unrelated work", date: "2024" }))] }) },
+  anyBulk(ID, code => ({ code, title: code === 1 ? "A scoping review of shared things" : code === 2 ? "Scoping reviews without a DOI at all" : "An old scoping review", doi: code === 1 ? "10.5555/SHARED" : code === 4 ? "10.5555/old" : null, date: code === 4 ? "2010" : code === 2 ? "2023" : "2024", type: code === 2 ? "book-chapter" : "journal-article", contributors: ["Ada First", "Bea Second"] })),
+  anyBulk(OTHER, code => ({ code, title: "A scoping review preprint", doi: "10.5555/pre", date: "2025", type: "preprint", contributors: ["Bea Second"] })),
+];
+
+test("works collected from several records are matched by title and years, merged across people, and exported by the collection's id", async () => {
+  await run(collectRoutes(), async ({ client }) => {
+    const result = await client.callTool({ name: "orcid_collect_works", arguments: { orcid_ids: [ID, OTHER, R2], topic: "scoping review", published_since: 2020 } });
+    const text = textOf(result);
+    assert.notEqual(result.isError, true, text);
+    const d = data<CollectedWorksOutput>(result);
+    assert.equal(d.collection, "c1");
+    assert.deepEqual(d.works.map(w => [w.title, w.record, w.listed_by.map(l => l.name)]), [
+      ["A scoping review preprint", OTHER, ["Bea Second"]],
+      ["A scoping review of shared things", ID, ["Ada First", "Bea Second"]],
+      ["Scoping reviews without a DOI at all", ID, ["Ada First", "Bea Second"]],
+    ], "newest first; the same DOI whatever its case, or the same title and year, is one work");
+    assert.equal(d.entries, 5);
+    assert.equal(d.repeats_merged, 2);
+    assert.deepEqual(d.by_person.map(p => [p.name, p.works]), [["Ada First", 2], ["Bea Second", 3]].sort((a, b) => (b[1] as number) - (a[1] as number)));
+    assert.deepEqual(d.works[1].contributors.map(c => c.name), ["Ada First", "Bea Second"], "the page is read in full on each work's own record");
+    assert.match(text, /^ORCID collected works: 3 works from 3 people \(the iDs given\), titles holding “scoping review”, published since 2020; newest first\./);
+    assert.ok(text.includes("5 entries on the records; 2 were the same work listed by more than one person, and are merged."));
+    assert.ok(text.includes("1 of the people have no matching work on their record."));
+    assert.ok(text.includes("   Listed by: Ada First; Bea Second"));
+    assert.ok(text.includes('collection="c1"'));
+
+    const ris = data<ExportOutput>(await client.callTool({ name: "orcid_export_ris", arguments: { collection: "c1" } }));
+    assert.equal(ris.records, 3);
+    assert.equal(ris.orcid, null);
+    assert.match(ris.content, /TI  - A scoping review preprint/);
+    assert.match(ris.content, /AU  - First, Ada/);
+
+    // Straight after, no arguments export the same collection; put-codes alone need an iD
+    const last = data<ExportOutput>(await client.callTool({ name: "orcid_export_bibtex", arguments: {} }));
+    assert.equal(last.records, 3);
+    const codes = await client.callTool({ name: "orcid_export_ris", arguments: { put_codes: ["1"] } });
+    assert.equal(codes.isError, true);
+    assert.match(textOf(codes), /pass orcid_id with them/);
+  });
+});
+
+test("a type filter narrows the collection, and the counts still show every type found", async () => {
+  await run(collectRoutes(), async ({ client }) => {
+    const result = await client.callTool({ name: "orcid_collect_works", arguments: { orcid_ids: [ID, OTHER], topic: "scoping review", work_types: ["Book chapter", "preprint"], sort: "most_listed" } });
+    const d = data<CollectedWorksOutput>(result);
+    assert.deepEqual(d.work_types, ["book-chapter", "preprint"]);
+    assert.deepEqual(d.works.map(w => w.title), ["Scoping reviews without a DOI at all", "A scoping review preprint"], "most listed first");
+    assert.deepEqual(d.types.map(t => [t.type, t.count]), [["journal-article", 2], ["book-chapter", 1], ["preprint", 1]]);
+    assert.ok(textOf(result).includes("Types before the type filter: Journal article 2, Book chapter 1, Preprint 1."));
+    const none = data<CollectedWorksOutput>(await client.callTool({ name: "orcid_collect_works", arguments: { orcid_ids: [ID], topic: "scoping review", work_types: ["data-set"] } }));
+    assert.equal(none.page.total, 0);
+  });
+});
+
+test("works are collected from the people last listed, and a collection no longer kept is refused", async () => {
+  await run([
+    { name: "search", match: api("/expanded-search/", { q: /given-and-family-names/ }), reply: results([found(OTHER, "Bea", "Second"), found(R2, "Cy", "Third")]) },
+    ...collectRoutes(),
+  ], async ({ client }) => {
+    const none = await client.callTool({ name: "orcid_collect_works", arguments: { topic: "x" } });
+    assert.match(textOf(none), /Give the people as orcid_ids, or list them first/);
+    await client.callTool({ name: "orcid_search", arguments: { query: "Example" } });
+    const d = data<CollectedWorksOutput>(await client.callTool({ name: "orcid_collect_works", arguments: { topic: "scoping review" } }));
+    assert.equal(d.people_from, "list");
+    assert.equal(d.list_label, "search results for “Example”");
+    assert.equal(d.page.total, 3);
+    const gone = await client.callTool({ name: "orcid_export_ris", arguments: { collection: "c99" } });
+    assert.equal(gone.isError, true);
+    assert.match(textOf(gone), /No collection "c99" is kept/);
   });
 });

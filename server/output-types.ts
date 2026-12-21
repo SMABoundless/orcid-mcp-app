@@ -1,7 +1,7 @@
 // The shapes the tools return as structured content, and the views read.
 // Nothing here is ORCID's own format: every field is one the app has already
 // tidied, so a view never has to know how ORCID nests a date or a name.
-import type { AFFILIATION_KINDS, EXPERT_RANKS, EXPERT_SORTS, EXPERT_SOURCES, INSTITUTION_WHEN, SEARCH_TYPES, TOPIC_FIELDS, WORK_SORTS } from "./constants.js";
+import type { AFFILIATION_KINDS, COLLECT_SORTS, EXPERT_RANKS, EXPERT_SORTS, EXPERT_SOURCES, INSTITUTION_WHEN, SEARCH_TYPES, TOPIC_FIELDS, WORK_SORTS } from "./constants.js";
 
 export type SearchType = (typeof SEARCH_TYPES)[number];
 export type TopicField = (typeof TOPIC_FIELDS)[number];
@@ -10,6 +10,7 @@ export type ExpertSort = (typeof EXPERT_SORTS)[number];
 export type ExpertRank = (typeof EXPERT_RANKS)[number];
 export type ExpertSource = (typeof EXPERT_SOURCES)[number];
 export type WorkSort = (typeof WORK_SORTS)[number];
+export type CollectSort = (typeof COLLECT_SORTS)[number];
 export type AffiliationKind = (typeof AFFILIATION_KINDS)[number];
 
 export interface FullTextLink {
@@ -667,4 +668,41 @@ export interface PanelOutput {
   gaps: string[];
   /** Records that could not be read */
   unread: { orcid: string; error: string }[];
+}
+
+// ---------- Works collected from many records ----------
+
+/** A work as one person's record has it, with everyone on the list who lists it too */
+export interface CollectedWork extends WorkOutput {
+  /** Whose record this copy is from: the first person on the list who lists it */
+  record: string;
+  listed_by: { orcid: string; name: string }[];
+}
+
+export interface CollectedWorksOutput {
+  /** The id to export the whole collection by */
+  collection: string;
+  list_label: string;
+  people_from: "given" | "list";
+  /** People whose records were read */
+  people_read: number;
+  unread: { orcid: string; error: string }[];
+  topic: string | null;
+  synonyms: string[];
+  published_since: number | null;
+  published_until: number | null;
+  work_types: string[];
+  /** The limits in words */
+  filters: string[];
+  sort: CollectSort;
+  /** Matching entries across all the records, before repeats were merged */
+  entries: number;
+  /** Entries merged into another person's copy of the same work */
+  repeats_merged: number;
+  /** Counts by type, before work_types narrowed them, most common first */
+  types: TypeCount[];
+  /** Matching works on each person's record, most first */
+  by_person: { orcid: string; name: string; works: number }[];
+  page: OffsetPage;
+  works: CollectedWork[];
 }
