@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EXPORT_MAX_WORKS } from "../../server/constants.js";
-import type { ConflictsOutput, CsvOutput, SnowballOutput, ExpertsOutput, ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
+import type { ConflictsOutput, CsvOutput, PanelOutput, ReviewersOutput, SnowballOutput, ExpertsOutput, ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
 import { SKILL_URI } from "../../server/resources/skill.js";
 import { UI_FILES } from "../../server/resources/ui-resources.js";
 import { SUMMARIZED_TOOLS } from "../../ui/shared/utils/summary.js";
@@ -12,7 +12,7 @@ import {
   type Call, type Harness, type Route,
 } from "../helpers/harness.js";
 
-const TOOLS = ["orcid_search", "orcid_find_experts", "orcid_snowball", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex", "orcid_check_conflicts", "orcid_export_csv"];
+const TOOLS = ["orcid_search", "orcid_find_experts", "orcid_snowball", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex", "orcid_check_conflicts", "orcid_export_csv", "orcid_find_reviewers", "orcid_build_panel"];
 const ID = "0000-0002-1825-0097";
 const OTHER = "0000-0002-1694-233X";
 
@@ -38,7 +38,7 @@ const anyBulk = (id: string, make: (code: number) => Parameters<typeof fullWork>
 
 // ---------- What the server offers ----------
 
-test("the ten tools are listed, read-only, described, each with its own view; the guide is a resource", async () => {
+test("the twelve tools are listed, read-only, described, each with its own view; the guide is a resource", async () => {
   await run([], async ({ client }) => {
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map(t => t.name).sort(), [...TOOLS].sort());
@@ -940,6 +940,7 @@ const Y = new Date().getUTCFullYear();
 const R2 = "0000-0003-0000-0011";
 const R3 = "0000-0003-0000-002X";
 const R4 = "0000-0003-0000-0038";
+const R5 = "0000-0003-0000-0046";
 const SHARED_TITLE = "Searching for scoping reviews in library science";
 
 const conflictRoutes = (): Route[] => [
@@ -983,6 +984,9 @@ const conflictRoutes = (): Route[] => [
     }),
   },
   { name: "missing", match: api(`/${R4}/record`), status: 404, reply: refusal(9016, "The resource was not found.") },
+  // The author's works in full: the first names a coauthor by iD whose own record does not list it
+  anyBulk(ID, code => ({ code, title: code === 1 ? "A study we wrote together" : code === 2 ? SHARED_TITLE : "An old paper from long ago", contributors: code === 1 ? ["Ada Author", ["Eve Unlisted", "author", R5]] : ["Ada Author"] })),
+  { name: "unlisted coauthor", match: api(`/${R5}/record`), reply: record(R5, { given: "Eve", family: "Unlisted", employment: [{ org: "Mockford College", start: `${Y - 2}` }] }) },
 ];
 
 test("a conflict check finds shared works by DOI and title and shared organisations in the years asked, and says who could not be read", async () => {
@@ -1031,6 +1035,14 @@ test("a longer look back finds the older work and school, and the reviewers can 
     const [head, row] = c.content.replace(/^\uFEFF/, "").split("\r\n");
     assert.ok(head.startsWith("rank,name,orcid,orcid_url,given_names,family_name,organisations,emails,conflict_check,conflicts,conflict_with"));
     assert.ok(row.startsWith(`1,Dee Clear,${R3},https://orcid.org/${R3},,,Institute of Placeholders,,conflict found,1,Ada Author,1,Example University`), row);
+  });
+});
+
+test("a coauthor the author's own work names by iD is found, though their record does not list the work", async () => {
+  await run(conflictRoutes(), async ({ client }) => {
+    const result = await client.callTool({ name: "orcid_check_conflicts", arguments: { authors: [ID], reviewers: [R5, R2] } });
+    const d = data<ConflictsOutput>(result);
+    assert.deepEqual(d.pairs.map(p => [p.reviewer, p.work_count, p.works[0]?.title]), [[R5, 1, "A study we wrote together"], [R2, 1, SHARED_TITLE]], textOf(result));
   });
 });
 
@@ -1113,5 +1125,102 @@ test("a CSV with nothing listed yet says how to make a list", async () => {
     const result = await client.callTool({ name: "orcid_export_csv", arguments: {} });
     assert.equal(result.isError, true);
     assert.match(textOf(result), /No list of people to export yet/);
+  });
+});
+
+// ---------- Reviewers and panels ----------
+
+const scoping = (n: number, from: number) => Array.from({ length: n }, (_v, i) => workGroup(workSummary({ code: 500 + from + i, title: `A scoping review number ${i + 1}`, date: `${Y - from - i}` })));
+
+const reviewerRoutes = (): Route[] => [
+  { name: "candidates", match: api("/expanded-search/", { rows: "100", start: "0" }), reply: results([found(ID, "Ada", "Author"), found(OTHER, "Bea", "Colleague"), found(R3, "Dee", "Clear"), found(R2, "Cy", "Title")], 4) },
+  { name: "ada", match: api(`/${ID}/activities`), reply: activitiesOf(ID, { works: scoping(5, 1) }) },
+  { name: "bea", match: api(`/${OTHER}/activities`), reply: activitiesOf(OTHER, { works: scoping(2, 1) }) },
+  { name: "dee", match: api(`/${R3}/activities`), reply: activitiesOf(R3, { works: scoping(3, 1) }) },
+  { name: "cy", match: api(`/${R2}/activities`), reply: activitiesOf(R2, { works: scoping(2, 1) }) },
+  ...conflictRoutes(),
+];
+
+test("the reviewer finder ranks the topic's experts, leaves out the authors and anyone with a conflict, and suggests the rest", async () => {
+  await run(reviewerRoutes(), async ({ client }) => {
+    const result = await client.callTool({ name: "orcid_find_reviewers", arguments: { topic: "scoping review", authors: [ID] } });
+    const text = textOf(result);
+    assert.notEqual(result.isError, true, text);
+    const d = data<ReviewersOutput>(result);
+    assert.equal(d.source, "orcid");
+    assert.match(d.fallback ?? "", /OPENALEX=off/);
+    assert.deepEqual(d.suggested.map(p => p.orcid), [R3]);
+    assert.deepEqual(d.left_out.map(l => l.person.orcid), [OTHER, R2], "most matching works first, the author left out of the pool");
+    assert.equal(d.candidates_found, 3);
+    assert.equal(d.suggested[0].screening?.matching_works, 3);
+    assert.match(text, /^ORCID reviewer finder: 1 suggested reviewer for “scoping review”, from the top 3 of 3 ranked candidates; 2 left out for a possible conflict since/);
+    assert.ok(text.includes("OpenAlex was asked for but could not be used:"));
+    assert.ok(text.includes(`- Bea Colleague (${OTHER}): with Ada Author: 1 shared work; same organisation: Northwestern University, Library`));
+    assert.ok(text.includes("ask each reviewer to declare their conflicts"));
+
+    // The suggestions are the last list: a spreadsheet and a panel come from them
+    const csv = data<CsvOutput>(await client.callTool({ name: "orcid_export_csv", arguments: {} }));
+    assert.equal(csv.list_tool, "orcid_find_reviewers");
+    assert.ok(csv.columns.includes("matching_works") && csv.columns.includes("conflict_check"));
+    const panel = await client.callTool({ name: "orcid_build_panel", arguments: { size: 1 } });
+    const p = data<PanelOutput>(panel);
+    assert.equal(p.people_from, "list");
+    assert.deepEqual(p.members.map(m => m.orcid), [R3]);
+    assert.ok(!textOf(panel).includes("were not checked for conflicts"), "a reviewer list is already checked");
+  }, { OPENALEX: "off" });
+});
+
+test("the reviewer finder refuses * endings for OpenAlex and iDs that are not iDs", async () => {
+  await run([], async ({ client }) => {
+    const star = await client.callTool({ name: "orcid_find_reviewers", arguments: { topic: "librar*", authors: [ID] } });
+    assert.equal(star.isError, true);
+    assert.match(textOf(star), /takes no \* endings/);
+    const bad = await client.callTool({ name: "orcid_find_reviewers", arguments: { topic: "x", authors: ["0000-0002-1825-0098"] } });
+    assert.match(textOf(bad), /^Not ORCID iDs in authors/);
+  });
+});
+
+const panelRoutes = (): Route[] => {
+  const person = (orcid: string, given: string, org: string, country: string, first: number, ror: string | null, works: ReturnType<typeof workGroup>[] = []) => ({
+    name: given,
+    match: api(`/${orcid}/record`),
+    reply: record(orcid, {
+      given, family: "Panel",
+      employment: [{ org, country, ror, start: `${Y - 3}` }],
+      works: [workGroup(workSummary({ code: first, title: `${given}'s first paper on its topic`, date: `${Y - first}` })), ...works],
+    }),
+  });
+  const together = workGroup(workSummary({ code: 99, title: "Written together lately", doi: "10.5555/together", date: `${Y - 1}` }));
+  return [
+    person(ID, "Ann", "Example University", "US", 25, "https://ror.org/0example", [together]),
+    person(OTHER, "Ben", "The Example University", "US", 15, null),
+    person(R2, "Cyd", "Mockford College", "US", 12, null),
+    person(R3, "Dot", "Institute of Placeholders", "CA", 5, null),
+    person(R5, "Eli", "Sampleton Library", "GB", 30, null, [together]),
+  ];
+};
+
+test("a panel takes the list in order under the limits, lets someone who adds a country or stage move up, and names who was passed over", async () => {
+  await run(panelRoutes(), async ({ client }) => {
+    const result = await client.callTool({ name: "orcid_build_panel", arguments: { orcid_ids: [ID, OTHER, R2, R3, R5], size: 3 } });
+    const text = textOf(result);
+    assert.notEqual(result.isError, true, text);
+    const d = data<PanelOutput>(result);
+    assert.deepEqual(d.members.map(m => [m.name, m.rank, m.career_stage, m.country]), [["Ann Panel", 1, "senior", "US"], ["Dot Panel", 4, "early", "CA"], ["Cyd Panel", 3, "mid", "US"]]);
+    assert.equal(d.members[1].note, "adds Canada, adds an early-career member; taken ahead of Cyd Panel (#3)");
+    assert.deepEqual(d.passed_over.map(m => [m.name, m.note]), [["Ben Panel", "same institution as Ann Panel"]]);
+    assert.deepEqual(d.alternates, [], "Ben shares Ann's institution, Eli published with her");
+    assert.deepEqual(d.countries.map(c => [c.code, c.count]), [["US", 2], ["CA", 1]]);
+    assert.deepEqual(d.gaps, []);
+    assert.match(text, /^ORCID panel: 3 of 3 picked from 5 people \(the iDs given\); at most 1 per institution; no two who published together since \d{4}; balanced for country and career stage\./);
+    assert.ok(text.includes("These people were not checked for conflicts with any authors"));
+
+    const strict = data<PanelOutput>(await client.callTool({ name: "orcid_build_panel", arguments: { orcid_ids: [ID, OTHER, R2, R3, R5], size: 2, balance: false } }));
+    assert.deepEqual(strict.members.map(m => m.name), ["Ann Panel", "Cyd Panel"]);
+    assert.deepEqual(strict.alternates.map(m => m.name), ["Dot Panel"]);
+
+    const tight = data<PanelOutput>(await client.callTool({ name: "orcid_build_panel", arguments: { orcid_ids: [ID, OTHER, R2, R5], size: 4, max_per_country: 1 } }));
+    assert.deepEqual(tight.members.map(m => m.name), ["Ann Panel"], "Ben shares her institution, the US is full, Eli published with her");
+    assert.equal(tight.gaps[0], "Only 1 of 4 could be picked from 4 within these limits; of the others, 1 at an institution already on the panel, 1 from a country at its limit, 1 published with a member.");
   });
 });

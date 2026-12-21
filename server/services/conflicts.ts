@@ -10,14 +10,14 @@
 // a clear result means only that the records show nothing in common: a
 // conflict missing from a record is not found.
 import {
-  CONFLICT_CACHE_MS, CONFLICT_CACHE_SIZE, CONFLICT_TITLE_CHARS, CONFLICT_TITLE_WORDS, CONFLICT_WORKERS, CONFLICT_WORKS,
+  CONFLICT_CACHE_MS, CONFLICT_CACHE_SIZE, CONFLICT_NAMED_WORKS, CONFLICT_TITLE_CHARS, CONFLICT_TITLE_WORDS, CONFLICT_WORKERS, CONFLICT_WORKS,
 } from "../constants.js";
 import type { AffiliationKind, ConflictOrganization, ConflictPair, ConflictPerson, OrganizationOutput, SharedWork } from "../output-types.js";
 import { errorMessage } from "./client.js";
 import { doiKey, orcidUrl } from "./ids.js";
 import { affiliationSections, displayName, loadRecord } from "./records.js";
 import { fold } from "./screen.js";
-import { summaryWorks, type WorkRecord } from "./works.js";
+import { summaryWorks, withDetails, type WorkRecord } from "./works.js";
 
 /** The kinds of affiliation that make two people colleagues: memberships, service and distinctions do not */
 const COLLEAGUE_KINDS: AffiliationKind[] = ["employment", "education", "qualification", "invited-position"];
@@ -35,13 +35,18 @@ export interface Stint {
   end: number | null;
 }
 
-interface Profile {
+export interface Profile {
   orcid: string;
   deprecatedId: string | null;
   name: string;
   works: WorkRecord[];
   stints: Stint[];
+  /** Where they work now: employments with no end */
   current: string[];
+  /** The countries of those employments, as two-letter codes */
+  countries: string[];
+  /** The year of their earliest dated work: a rough guide to career stage */
+  firstYear: number | null;
 }
 
 const cache = new Map<string, { at: number; profile: Profile }>();
@@ -93,6 +98,7 @@ export function profileOf(orcid: string, deprecatedId: string | null, raw: Recor
   const sections = affiliationSections(raw);
   const stints: Stint[] = [];
   const current: string[] = [];
+  const countries: string[] = [];
   for (const section of sections) {
     if (!COLLEAGUE_KINDS.includes(section.kind)) continue;
     for (const a of section.items) {
@@ -106,14 +112,20 @@ export function profileOf(orcid: string, deprecatedId: string | null, raw: Recor
         start: yearOf(a.start),
         end: yearOf(a.end),
       });
-      if (section.kind === "employment" && a.end === null && !current.includes(a.organization.name)) current.push(a.organization.name);
+      if (section.kind === "employment" && a.end === null) {
+        if (!current.includes(a.organization.name)) current.push(a.organization.name);
+        const country = a.organization.country?.toUpperCase();
+        if (country && !countries.includes(country)) countries.push(country);
+      }
     }
   }
-  return { orcid, deprecatedId, name: displayName(raw) ?? "Name not public", works: summaryWorks(raw), stints, current };
+  const works = summaryWorks(raw);
+  const years = works.map(w => w.year).filter((y): y is number => y != null && y >= 1900);
+  return { orcid, deprecatedId, name: displayName(raw) ?? "Name not public", works, stints, current, countries, firstYear: years.length > 0 ? Math.min(...years) : null };
 }
 
 /** The profiles for some iDs, each read once, from the cache when read a moment ago */
-async function readProfiles(ids: string[]): Promise<Map<string, Profile | { error: string }>> {
+export async function readProfiles(ids: string[]): Promise<Map<string, Profile | { error: string }>> {
   const out = new Map<string, Profile | { error: string }>();
   let firstError: unknown = null;
   let failed = 0;
@@ -243,6 +255,22 @@ function personOf(asked: string, p: Profile | { error: string } | undefined, fro
   };
 }
 
+/** Works an author published in the window that name other people as contributors with an iD, by those people's iDs */
+async function namedOn(author: Profile, from: number, to: number): Promise<Map<string, WorkRecord[]>> {
+  const inWindow = author.works.filter(w => w.year != null && w.year >= from && w.year <= to).sort((a, b) => (b.year ?? 0) - (a.year ?? 0)).slice(0, CONFLICT_NAMED_WORKS);
+  const full = await withDetails(author.orcid, inWindow).catch(() => inWindow);
+  const named = new Map<string, WorkRecord[]>();
+  for (const w of full) {
+    for (const c of w.contributors) {
+      if (!c.orcid || c.orcid === author.orcid) continue;
+      const list = named.get(c.orcid) ?? [];
+      if (!list.some(x => x.put_code === w.put_code)) list.push(w);
+      named.set(c.orcid, list);
+    }
+  }
+  return named;
+}
+
 /** Reads every record and compares each author with each reviewer. iDs must already be in their usual form. */
 export async function checkConflicts(input: ConflictInput, today: Date = new Date()): Promise<Conflicts> {
   const to = today.getUTCFullYear();
@@ -250,6 +278,13 @@ export async function checkConflicts(input: ConflictInput, today: Date = new Dat
   const profiles = await readProfiles([...new Set([...input.authors, ...input.reviewers])]);
   const authors = input.authors.map(id => personOf(id, profiles.get(id), from, to));
   const reviewers = input.reviewers.map(id => personOf(id, profiles.get(id), from, to));
+
+  // Coauthors the authors' own works name, whether or not their records list the work
+  const named = new Map<string, Map<string, WorkRecord[]>>();
+  for (const id of new Set(input.authors)) {
+    const a = profiles.get(id);
+    if (a && !("error" in a)) named.set(a.orcid, await namedOn(a, from, to));
+  }
 
   const pairs: ConflictPair[] = [];
   const same = new Set<string>();
@@ -266,6 +301,10 @@ export async function checkConflicts(input: ConflictInput, today: Date = new Dat
       }
       checked++;
       const works = sharedWorks(a.works, r.works, from, to);
+      for (const w of [r.orcid, r.deprecatedId].flatMap(id => (id ? named.get(a.orcid)?.get(id) ?? [] : []))) {
+        if (!works.some(x => x.put_code === w.put_code || (x.doi && w.doi && doiKey(x.doi) === doiKey(w.doi)))) works.push(w);
+      }
+      works.sort((x, y) => (y.year ?? 0) - (x.year ?? 0));
       const organizations = sharedOrganizations(a.stints, r.stints, from, to);
       if (works.length === 0 && organizations.length === 0) continue;
       pairs.push({ author: a.orcid, reviewer: r.orcid, works: works.slice(0, CONFLICT_WORKS).map(shared), work_count: works.length, organizations });

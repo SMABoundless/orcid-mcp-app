@@ -1,11 +1,12 @@
-// The rules a conflict check and a CSV file follow, without a server.
+// The rules a conflict check, a panel and a CSV file follow, without a server.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ConflictsOutput, CsvOutput, WorkOutput } from "../server/output-types.js";
-import { orgName, sharedOrganizations, sharedWorks, titleKey, type Stint } from "../server/services/conflicts.js";
+import { orgName, sharedOrganizations, sharedWorks, titleKey, type Profile, type Stint } from "../server/services/conflicts.js";
 import { csvCell, expertRows, positionText, toCsv } from "../server/services/people-csv.js";
 import { parseCsv } from "../ui/shared/components/CsvView.js";
 import { summarize } from "../ui/shared/utils/summary.js";
+import { buildPanel, careerStage } from "../server/services/panel.js";
 
 const work = (title: string, year: number | null, doi: string | null = null): WorkOutput => ({
   put_code: title, title, subtitle: null, translated_title: null, type: "journal-article", type_label: "Journal article", year, date: year ? String(year) : null,
@@ -101,4 +102,32 @@ test("folded conflict checks and CSV exports say what they found", () => {
   });
   const csv: CsvOutput = { format: "csv", filename: "x.csv", mime_type: "text/csv", content: "", records: 3, columns: [], list_label: "experts on “x”", list_tool: null, not_found: [], duplicates_removed: 0, exported_at: "" };
   assert.deepEqual(summarize("orcid_export_csv", csv), { title: "CSV export", facts: ["3 people", "experts on “x”"], alerts: [] });
+});
+
+// ---------- Panels ----------
+
+
+test("career stage is read from the earliest dated work", () => {
+  assert.equal(careerStage(null, 2026), null);
+  assert.equal(careerStage(2020, 2026), "early");
+  assert.equal(careerStage(2016, 2026), "mid");
+  assert.equal(careerStage(2006, 2026), "senior");
+});
+
+test("a panel says what it lacks: one country, no early or senior member, people without a country or employment", () => {
+  const profile = (orcid: string, org: string | null, country: string | null, firstYear: number): Profile => ({
+    orcid, deprecatedId: null, name: orcid, works: [], firstYear, current: org ? [org] : [], countries: country ? [country] : [],
+    stints: org ? [{ org: { name: org, city: null, region: null, country, id: null, id_source: null, id_url: null }, ids: [], name: org.toLowerCase(), kind: "employment", role: null, department: null, start: 2020, end: null }] : [],
+  });
+  const today = new Date("2026-06-01T00:00:00Z");
+  const panel = buildPanel([profile("a", "One", "US", 2012), profile("b", "Two", "US", 2014), profile("c", null, null, 2015)], { size: 3, max_per_institution: 1, max_per_country: null, avoid_coauthors: true, balance: true, years: 4 }, today);
+  assert.deepEqual(panel.members.map(m => m.orcid), ["a", "b", "c"]);
+  assert.deepEqual(panel.gaps, [
+    "One member has no current position with a country on the record.",
+    "No early-career member (earliest work under 10 years ago).",
+    "No senior member (earliest work 20 or more years ago).",
+    "One member has no current employment on the record, so the institution limit could not be applied to them.",
+  ]);
+  const two = buildPanel([profile("a", "One", "US", 2012), profile("b", "Two", "US", 2014)], { size: 2, max_per_institution: 1, max_per_country: null, avoid_coauthors: true, balance: false, years: 4 }, today);
+  assert.deepEqual(two.gaps, ["Everyone works in United States."]);
 });

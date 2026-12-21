@@ -26,9 +26,11 @@ A record shows only what its owner added and made public. Many hold a name and n
 | `orcid_export_ris` | Export works as RIS: the list last shown, works named by put-code, or a whole record |
 | `orcid_export_bibtex` | The same as BibTeX, with keys that do not clash with ones you already use |
 | `orcid_check_conflicts` | Check possible reviewers against the authors of a manuscript or grant (or a panel against applicants) for conflicts of interest: the works each pair both list and the organisations both were at in the same years, within the last few years. Reviewers default to the people last listed |
+| `orcid_find_reviewers` | Suggest reviewers for a manuscript or grant: the topic's experts, ranked by OpenAlex or ORCID records, with anyone who published with an author or shared an organisation with one in recent years left out, and the evidence shown |
+| `orcid_build_panel` | Pick a balanced review panel from a ranked list: at most so many from one institution or country, no two recent coauthors, a spread of countries and career stages, with alternates and the panel's gaps |
 | `orcid_export_csv` | Export the people last listed (or given iDs) as a CSV spreadsheet: names, iDs, organisations, public emails, and the figures the list gave each person |
 
-Five of the ten have the names of the tools in the Python [orcid-mcp-server](https://github.com/SMABoundless/orcid-mcp-server), so prompts written for it keep working. `orcid_read_funding`, `orcid_find_experts`, `orcid_snowball`, `orcid_check_conflicts` and `orcid_export_csv` are new.
+Five of the twelve have the names of the tools in the Python [orcid-mcp-server](https://github.com/SMABoundless/orcid-mcp-server), so prompts written for it keep working. `orcid_read_funding`, `orcid_find_experts`, `orcid_snowball`, `orcid_check_conflicts`, `orcid_find_reviewers`, `orcid_build_panel` and `orcid_export_csv` are new.
 
 ### What changed from the Python server
 
@@ -52,6 +54,8 @@ Five of the ten have the names of the tools in the Python [orcid-mcp-server](htt
 | Funding | `orcid_read_funding` | Read each item's funder, dates and grant number, and follow the link to the funder's page for it |
 | Export | the two export tools | Download the file or copy its text |
 | Conflicts | `orcid_check_conflicts` | Each reviewer with a possible conflict, and the evidence for each author: the shared works, linked, and each shared organisation with its years, what each person was there and the department when both name it. Below, the reviewers with nothing in common, and any record that could not be read |
+| Reviewers | `orcid_find_reviewers` | The same cards as Experts for the suggested reviewers, with the authors, how the candidates were ranked, and a folded list of those left out with what they share with an author |
+| Panel | `orcid_build_panel` | Each member with their place on the list, institution, country, career stage and why they were picked; the panel's mix of countries and stages, its gaps, alternates, and who was passed over and why |
 | CSV | `orcid_export_csv` | Download the spreadsheet or copy its text, with a table of its first rows |
 
 Views arrive folded to one labelled line, so a conversation with many results stays readable; press a line to open it. Nothing is fetched in the background: a view asks ORCID for more only when you press something.
@@ -235,7 +239,7 @@ Each person comes back with their ORCID names and organisations, and OpenAlex's 
 
 `orcid_check_conflicts` reads the record of every author (up to 20) and every possible reviewer (up to 50), about a tenth of a second each, and compares each pair:
 
-- **Shared works**: both list a work published in the years checked, with the same DOI, or the same title within a year of each other. Titles under 20 characters or three words ("Editorial") are not compared.
+- **Shared works**: both list a work published in the years checked, with the same DOI, or the same title within a year of each other; or an author's own work names the reviewer as a contributor with their iD (the authors' works in the window are read in full for this). Titles under 20 characters or three words ("Editorial") are not compared.
 - **Shared organisations**: both were at one organisation in overlapping years within the window, matched by ROR or other identifier, else by name ("The" and punctuation aside). Employment, education, qualifications and invited positions count; memberships and service do not. An entry without dates counts as all the time; the same department, when both name it, is shown.
 
 | Argument | What it does |
@@ -246,9 +250,27 @@ Each person comes back with their ORCID names and organisations, and OpenAlex's 
 
 The reply gives the evidence, not a verdict: the policy that applies decides. A clear result means only that the records show nothing in common: advisors and students, family, money and friendships are not on ORCID, and an empty record shows nothing at all. Records read are kept for 10 minutes, so a second check with a changed list reads only the new people.
 
+### Finding reviewers
+
+`orcid_find_reviewers` puts the expert search and the conflict check together. It ranks the topic's experts with OpenAlex (the default) or by reading ORCID records (`source: "orcid"`, or when OpenAlex is off or out of budget, which the reply says), leaves out the authors, checks the first `max_candidates` (30 by default, at most 50) against every author, and suggests the clear ones in rank order. Those left out are listed with the author and the evidence. `min_matching_works` defaults to 2; `published_since`, `countries` and `exclude_institution` narrow the candidates. The suggestions become the last list, so `orcid_build_panel` and `orcid_export_csv` work from them.
+
+### Building a panel
+
+`orcid_build_panel` takes people in list order (the last list, or `orcid_ids`) under hard limits:
+
+| Argument | What it does |
+|---|---|
+| `size` | Members wanted: 5 by default, at most 20 |
+| `max_per_institution` | At most this many from one institution, by current employment (ROR or name): 1 by default |
+| `max_per_country` | At most this many from one country |
+| `avoid_coauthors` | No two members who list a work from the last `years` in common: on by default |
+| `balance` | Someone who adds a country or career stage the panel lacks may jump up to five places for each: on by default |
+
+Career stage is read from the year of the earliest dated work on the record (early under 10 years ago, mid 10 to 19, senior 20 or more), so a sparse record looks junior. The reply names alternates who would fit if a member declines, the people passed over and why, and the panel's gaps: fewer members than asked, one country only, no early-career or senior member, members with no country or employment on their record.
+
 ### Spreadsheets of people
 
-`orcid_export_csv` saves the people last listed by `orcid_search`, `orcid_find_experts`, `orcid_snowball` or `orcid_check_conflicts` as a CSV file (UTF-8 with a byte order mark, so Excel reads accented names). Every row has rank, name, iD, its address, given and family names, organisations and public emails; then come the list's own columns:
+`orcid_export_csv` saves the people last listed by `orcid_search`, `orcid_find_experts`, `orcid_snowball`, `orcid_check_conflicts`, `orcid_find_reviewers` or `orcid_build_panel` as a CSV file (UTF-8 with a byte order mark, so Excel reads accented names). Every row has rank, name, iD, its address, given and family names, organisations and public emails; then come the list's own columns:
 
 | List | Extra columns |
 |---|---|
@@ -256,6 +278,8 @@ The reply gives the evidence, not a verdict: the policy that applies decides. A 
 | Experts ranked by OpenAlex | OpenAlex ID, matching works, works, citations, h-index, institutions |
 | Snowball | shared works, latest shared year, how found, shared titles |
 | Conflict check | the result, number of conflicts, with whom, shared works and shared organisations; added to the list that was checked, when the reviewers came from one |
+| Reviewers | the expert columns of the ranking, and the conflict check's result |
+| Panel | the list's own columns, then member or alternate, why, country, career stage and first work year |
 
 The file holds the whole list, not only the page shown, except for a search without ranking, which keeps the page shown. `orcid_ids` exports given people instead, looked up 50 to a search. A cell that would start a formula (`=`, `+`, `-`, `@`) is started with an apostrophe.
 
@@ -289,7 +313,7 @@ The views load nothing from the network: fonts are built in. Links you press ope
 npm test                # offline: unit tests, and end-to-end tests with ORCID replaced by canned replies
 npm run typecheck:test  # type-checks the tests and scripts, which neither npm test nor the build does
 npm run build           # type-checks the views against the server's output types, then builds everything
-npm run test:live       # eleven checks against the real ORCID and OpenAlex, using its own example record; needs the network
+npm run test:live       # twelve checks against the real ORCID and OpenAlex, using its own example record; needs the network
 npm run preview         # writes dist/preview/*.html: each view with made-up data, to open in a browser
 ```
 
@@ -299,7 +323,7 @@ The preview pages check layout and colour only. Links, the clipboard, downloads 
 
 ### Layout
 
-- `server/tools/` holds the tools; `server/services/` the ORCID client, the query builder, the readers for records, works and funding, screening, snowballing, OpenAlex ranking, the conflict check, and the RIS, BibTeX and CSV writers; `server/output-types.ts` the structured data each tool returns.
+- `server/tools/` holds the tools; `server/services/` the ORCID client, the query builder, the readers for records, works and funding, screening, snowballing, OpenAlex ranking, the conflict check, panel building, and the RIS, BibTeX and CSV writers; `server/output-types.ts` the structured data each tool returns.
 - `ui/` holds one page per tool and `ui/shared/` the components and styles. Each view is built into a single self-contained HTML file with fonts inlined, because views run in a sandboxed frame with no network.
 - The look is a house style shared with sibling apps. An app sets only `--app-accent` and `--app-accent-soft` at the top of `ui/shared/styles/base.css`.
 

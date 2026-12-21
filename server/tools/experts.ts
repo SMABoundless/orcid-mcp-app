@@ -18,7 +18,7 @@ import { countryName, readCountry, screenCandidates, screenProblem } from "../se
 import { CountSchema, YearSchema } from "./schemas.js";
 import { num, personEntry } from "./search.js";
 
-const quoted = (terms: string[]): string => terms.map(t => `“${t}”`).join(" or ");
+export const quoted = (terms: string[]): string => terms.map(t => `“${t}”`).join(" or ");
 
 const TermSchema = z.string().trim().min(1).max(200);
 const PositionTermsSchema = (what: string) => z.array(z.string().trim().min(1).max(100)).max(MAX_POSITION_TERMS).default([]).describe(what);
@@ -51,7 +51,7 @@ function rangeText(s: ScreeningSummary): string {
 }
 
 /** A person's screening in a text reply, indented under their entry */
-function screeningLines(s: PersonScreening, summary: ScreeningSummary): string[] {
+export function screeningLines(s: PersonScreening, summary: ScreeningSummary): string[] {
   const span = s.first_year == null ? "" : s.first_year === s.last_year ? `, ${s.first_year}` : `, ${s.first_year}–${s.last_year}`;
   let counts = `   Matching works: ${num(s.matching_works)} of ${num(s.works)}${span}; ${num(s.recent_matching_works)} since ${summary.recent_from}`;
   if (s.in_range != null) counts += `; ${num(s.in_range)} ${rangeText(summary)}`;
@@ -66,23 +66,44 @@ function screeningLines(s: PersonScreening, summary: ScreeningSummary): string[]
 }
 
 /** A person's OpenAlex figures in a text reply, indented under their entry */
-function openalexLines(a: OpenAlexAuthorOutput): string[] {
+export function openalexLines(a: OpenAlexAuthorOutput): string[] {
   const lines = [`   OpenAlex: ${num(a.matching_works)} matching work${a.matching_works === 1 ? "" : "s"} of ${num(a.works_count)}${a.h_index != null ? `; h-index ${a.h_index}` : ""}; ${num(a.cited_by_count)} citations`];
   if (a.institutions.length > 0) lines.push(`   Publishing now at: ${a.institutions.slice(0, 3).map(i => `${i.name}${i.country ? ` (${countryName(i.country)})` : ""}`).join("; ")}`);
   lines.push(`   OpenAlex profile: ${a.id}`);
   return lines;
 }
 
-const OPENALEX_CAVEAT = "OpenAlex matched the topic in the titles and abstracts of works and counted each author's matching works; the counts are OpenAlex's, not the ORCID record's. OpenAlex builds author profiles automatically and sometimes merges two people or splits one: check a profile before relying on a count. Where OpenAlex and an ORCID record disagree, the record, kept by the person, is the better guide.";
+export const OPENALEX_CAVEAT = "OpenAlex matched the topic in the titles and abstracts of works and counted each author's matching works; the counts are OpenAlex's, not the ORCID record's. OpenAlex builds author profiles automatically and sometimes merges two people or splits one: check a profile before relying on a count. Where OpenAlex and an ORCID record disagree, the record, kept by the person, is the better guide.";
 
 /** Why OpenAlex cannot rank this search as asked, or null. */
-function openalexProblem(args: { topic: string; synonyms: string[]; also_require: string[]; departments: string[]; roles: string[] }): string | null {
+export function openalexProblem(args: { topic: string; synonyms: string[]; also_require: string[]; departments: string[]; roles: string[] }): string | null {
   if (args.departments.length > 0 || args.roles.length > 0) {
     return "Departments and roles come from ORCID records, which ranking by OpenAlex does not read: leave them out, or use source orcid to screen ORCID records.";
   }
   const starred = [args.topic, ...args.synonyms, ...args.also_require].find(t => t.trim().endsWith("*"));
   if (starred) return `OpenAlex matches the forms of a word itself and takes no * endings: give whole words in place of “${starred.trim()}” (library, librarian).`;
   return null;
+}
+
+/** What OpenAlex did for a ranking, for the reply and the view */
+export function openalexSummary(ranked: RankedExperts, maxAuthors: number, orcidFilters: string[]): OpenAlexSummary {
+  const r = ranked.ranking;
+  return {
+    works_matched: r.works_matched,
+    authors_read: r.authors_read,
+    kept: r.authors.length + r.unlinked.length,
+    unlinked: r.unlinked.length,
+    unlinked_named: r.unlinked.slice(0, OPENALEX_UNLINKED_NAMED),
+    orcid_filtered: ranked.orcid_filtered,
+    institution: r.institution,
+    excluded_institution: r.excluded_institution,
+    max_authors: maxAuthors,
+    excluded: r.excluded,
+    filters: [...r.filters, ...orcidFilters],
+    cost_usd: r.cost_usd,
+    key: r.key,
+    query_url: r.query_url,
+  };
 }
 
 export function registerExpertTools(server: McpServer): void {
@@ -196,22 +217,7 @@ Returns: the researchers, with the total found, the filters as applied and the q
       let openalex: OpenAlexSummary | null = null;
       if (ranked) {
         const r = ranked.ranking;
-        openalex = {
-          works_matched: r.works_matched,
-          authors_read: r.authors_read,
-          kept: r.authors.length + r.unlinked.length,
-          unlinked: r.unlinked.length,
-          unlinked_named: r.unlinked.slice(0, OPENALEX_UNLINKED_NAMED),
-          orcid_filtered: ranked.orcid_filtered,
-          institution: r.institution,
-          excluded_institution: r.excluded_institution,
-          max_authors: args.max_authors,
-          excluded: r.excluded,
-          filters: [...r.filters, ...built.orcid_only_filters],
-          cost_usd: r.cost_usd,
-          key: r.key,
-          query_url: r.query_url,
-        };
+        openalex = openalexSummary(ranked, args.max_authors, built.orcid_only_filters);
         rankNotes.push(...r.notes);
         rememberPeople({ label: `experts on ${quoted([args.topic, ...args.synonyms])}, ranked by OpenAlex`, tool: "orcid_find_experts", ...expertRows(ranked.people) });
         people = ranked.people.slice(args.offset, args.offset + args.count);

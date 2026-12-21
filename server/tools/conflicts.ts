@@ -106,7 +106,7 @@ Use this for "do any of these reviewers have a conflict with the authors", "chec
 
 Args:
   - authors (string[]): the authors' or applicants' ORCID iDs (1-${CONFLICT_MAX_AUTHORS})
-  - reviewers (string[], optional): the possible reviewers' ORCID iDs (1-${CONFLICT_MAX_REVIEWERS}). Leave out to check the people orcid_search, orcid_find_experts or orcid_snowball last listed, the first ${CONFLICT_MAX_REVIEWERS} in their order.
+  - reviewers (string[], optional): the possible reviewers' ORCID iDs (1-${CONFLICT_MAX_REVIEWERS}). Leave out to check the people orcid_search, orcid_find_experts, orcid_snowball or orcid_build_panel last listed, the first ${CONFLICT_MAX_REVIEWERS} in their order.
   - years (number): how many years back to look, counting from this year (1-${CONFLICT_MAX_YEARS}, default ${CONFLICT_DEFAULT_YEARS}, as the NSF's 48 months)
 
 Returns: each reviewer with the authors they share works or organisations with, and the evidence: the shared works, and each shared organisation with its years, what each person was there and the department when both name the same one; the reviewers with nothing in common; and any record that could not be read. orcid_export_csv then saves the reviewers, with their conflicts, as a spreadsheet.`,

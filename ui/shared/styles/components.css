@@ -456,3 +456,6 @@ a.badge:hover { text-decoration: none; filter: brightness(0.97); }
 /* ---------- Conflicts of interest ---------- */
 .conflict-orgs { margin: 4px 0; }
 .conflict-orgs li { padding: 4px 0; }
+
+/* ---------- Panels ---------- */
+.panel-mix { margin: 0 0 12px; }

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createServer } from "../../server/create-server.js";
-import type { ConflictsOutput, CsvOutput, SnowballOutput, ExpertsOutput, ExportOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
+import type { ConflictsOutput, CsvOutput, PanelOutput, ReviewersOutput, SnowballOutput, ExpertsOutput, ExportOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
 
 const CARBERRY = "0000-0002-1825-0097";
 
@@ -92,6 +92,19 @@ test("the people a snowball found are checked for conflicts with its seed, and s
   assert.equal(csv.list_tool, "orcid_snowball");
   assert.ok(csv.columns.includes("shared_works") && csv.columns.includes("conflict_check"));
   assert.equal(csv.records, s.page.total);
+});
+
+test("reviewers for a topic are found clear of the authors, and a panel is drawn from them", async () => {
+  const found = await call<ExpertsOutput>("orcid_find_experts", { topic: "scoping review", search_in: ["titles"], institution: "Northwestern University", count: 2 });
+  const authors = found.people.map(p => p.orcid);
+  const r = await call<ReviewersOutput>("orcid_find_reviewers", { topic: "scoping review", authors, published_since: 2021, max_candidates: 15 });
+  assert.ok(r.candidates_checked > 0 && r.candidates_checked <= 15);
+  assert.equal(r.suggested.length + r.left_out.length + r.unread.length, r.candidates_checked);
+  assert.ok(r.suggested.every(p => !authors.includes(p.orcid)), "no author is suggested");
+  const p = await call<PanelOutput>("orcid_build_panel", { size: 3 });
+  assert.equal(p.people_from, "list");
+  assert.ok(p.members.length > 0 && p.members.length <= 3);
+  assert.ok(p.members.every(m => r.suggested.some(s => s.orcid === m.orcid)), "the panel comes from the suggestions");
 });
 
 test("OpenAlex ranks a topic's authors at an institution, and ORCID supplies their profiles", async () => {

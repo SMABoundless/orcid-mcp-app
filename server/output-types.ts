@@ -586,3 +586,85 @@ export interface CsvOutput {
   duplicates_removed: number;
   exported_at: string;
 }
+
+// ---------- Reviewers ----------
+
+export interface ReviewersOutput {
+  topic: string;
+  synonyms: string[];
+  /** The manuscript's or grant's authors, as read */
+  authors: ConflictPerson[];
+  /** The years conflicts were looked for in */
+  years: number;
+  from: number;
+  to: number;
+  source_asked: ExpertSource;
+  source: ExpertSource;
+  /** Why OpenAlex was asked for but not used; null when it was used or not asked for */
+  fallback: string | null;
+  openalex: OpenAlexSummary | null;
+  screening: ScreeningSummary | null;
+  /** The limits as a reader would say them */
+  filters: string[];
+  notes: string[];
+  /** The ranking request sent to OpenAlex, or the search sent to ORCID */
+  query: string;
+  /** Ranked candidates found, the authors themselves left out */
+  candidates_found: number;
+  /** Of those, the first ones checked for conflicts */
+  candidates_checked: number;
+  /** Checked and clear, in rank order */
+  suggested: ExpertPerson[];
+  /** Checked and left out, with what they share with an author */
+  left_out: { person: ConflictPerson; pairs: ConflictPair[] }[];
+  /** Candidates whose records could not be read, so were not checked */
+  unread: ConflictPerson[];
+}
+
+// ---------- Panels ----------
+
+export type CareerStage = "early" | "mid" | "senior";
+
+export interface PanelMember {
+  orcid: string;
+  url: string;
+  name: string;
+  /** Place on the list the panel was drawn from, from 1 */
+  rank: number;
+  /** Where they work now, by their record */
+  organizations: string[];
+  /** Country of their current position, as a two-letter code */
+  country: string | null;
+  /** Read from the year of their earliest dated work: early under 10 years ago, mid 10-19, senior 20 or more */
+  career_stage: CareerStage | null;
+  first_year: number | null;
+  works: number;
+  /** Why they were picked, or why an alternate was not */
+  note: string;
+}
+
+export interface PanelOutput {
+  size: number;
+  list_label: string;
+  /** Where the people came from: the iDs given, or the people list last shown */
+  people_from: "given" | "list";
+  /** People considered, records read */
+  considered: number;
+  max_per_institution: number;
+  max_per_country: number | null;
+  avoid_coauthors: boolean;
+  balance: boolean;
+  years: number;
+  members: PanelMember[];
+  /** People who would fit beside the panel, should a member decline */
+  alternates: PanelMember[];
+  /** People ranked above the last member but passed over, with why */
+  passed_over: PanelMember[];
+  /** The panel's mix */
+  countries: { code: string; name: string; count: number }[];
+  stages: { stage: CareerStage; count: number }[];
+  /** What the panel lacks, in words */
+  gaps: string[];
+  /** Records that could not be read */
+  unread: { orcid: string; error: string }[];
+}

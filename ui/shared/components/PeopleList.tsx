@@ -113,15 +113,19 @@ interface PeopleResultsProps<P extends PersonOutput> {
   empty?: string;
   /** More to show on a person's card, under their organisations */
   extra?: (person: P) => ComponentChildren;
+  /** The heading, in place of "N researchers" */
+  heading?: ComponentChildren;
+  /** Shown under the list, above the query */
+  footer?: ComponentChildren;
 }
 
 /** A page of researchers, each card able to open the person's profile or works in place. Shared by the name and topic searches. */
-export function PeopleResults<P extends PersonOutput>({ page, capped, people, solrQuery, ctx, subtitle, notice, queryLabel, empty, extra }: PeopleResultsProps<P>) {
+export function PeopleResults<P extends PersonOutput>({ page, capped, people, solrQuery, ctx, subtitle, notice, queryLabel, empty, extra, heading, footer }: PeopleResultsProps<P>) {
   const total = page.total;
   return (
     <div class="results-container">
       <header class="results-header">
-        <h2>{formatNumber(total)} researcher{total === 1 ? "" : "s"}</h2>
+        <h2>{heading ?? <>{formatNumber(total)} researcher{total === 1 ? "" : "s"}</>}</h2>
         <p class="results-subtitle">{subtitle}</p>
         {capped && <p class="results-subtitle">ORCID pages only to result 10,000: narrow the search to reach people past that.</p>}
       </header>
@@ -140,6 +144,7 @@ export function PeopleResults<P extends PersonOutput>({ page, capped, people, so
         </ol>
       )}
       <Pager page={page} onNavigate={ctx.navigate} busy={ctx.busy} />
+      {footer}
       <details class="query-note">
         <summary>{queryLabel ?? "The query sent to ORCID"}</summary>
         <code>{solrQuery}</code>
