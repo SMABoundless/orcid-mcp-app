@@ -32,9 +32,14 @@
     "mcp",
     "mcp-app",
     "orcid",
-    "researchers",
     "scholarly",
-    "citations"
+    "research",
+    "citations",
+    "researchers",
+    "expert-finding",
+    "peer-review",
+    "conflict-of-interest",
+    "snowballing"
   ],
   "engines": {
     "node": ">=22"
