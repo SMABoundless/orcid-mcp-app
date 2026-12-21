@@ -22,7 +22,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type {
-  ConflictPerson, ConflictsOutput, CsvOutput, PanelMember, PanelOutput, ReviewersOutput, CurrentPosition, ExpertPerson, PersonScreening, SnowballOutput, SnowballPerson,
+  CollectedWork, CollectedWorksOutput, ConflictPerson, ConflictsOutput, CsvOutput, PanelMember, PanelOutput, ReviewersOutput, CurrentPosition, ExpertPerson, PersonScreening, SnowballOutput, SnowballPerson,
   AffiliationOutput, ExpertsOutput, ExportOutput, FundingListOutput, FundingOutput, OrganizationOutput, PersonOutput, RecordOutput, SearchOutput, WorkOutput, WorksOutput,
 } from "../server/output-types.js";
 import { AFFILIATION_LABELS } from "../server/constants.js";
@@ -423,6 +423,22 @@ const panel: PanelOutput = {
   unread: [],
 };
 
+const lister = (n: number, name: string) => ({ orcid: iD(n), name });
+const collectedWorks: CollectedWork[] = allWorks.slice(0, 5).map((w, i) => ({
+  ...w,
+  record: iD(40 + (i % 3)),
+  listed_by: i === 0 ? [lister(40, "Hana Example"), lister(41, "Ivo Sample"), lister(42, "Jun Preview")] : i === 2 ? [lister(42, "Jun Preview"), lister(43, "Kim Dummy")] : [lister(40 + (i % 3), ["Hana Example", "Ivo Sample", "Jun Preview"][i % 3])],
+}));
+const collection: CollectedWorksOutput = {
+  collection: "c3", list_label: "a panel of 5 from reviewers for “scoping review”", people_from: "list", people_read: 5, unread: [],
+  topic: "scoping review", synonyms: [], published_since: 2020, published_until: null, work_types: [],
+  filters: ["titles holding “scoping review”", "published since 2020"], sort: "newest", entries: 31, repeats_merged: 6,
+  types: [{ type: "journal-article", label: "Journal article", count: 18 }, { type: "book-chapter", label: "Book chapter", count: 4 }, { type: "preprint", label: "Preprint", count: 2 }, { type: "conference-paper", label: "Conference paper", count: 1 }],
+  by_person: [{ orcid: iD(40), name: "Hana Example", works: 12 }, { orcid: iD(41), name: "Ivo Sample", works: 9 }, { orcid: iD(42), name: "Jun Preview", works: 6 }, { orcid: iD(43), name: "Kim Dummy", works: 4 }],
+  page: { offset: 0, count: 5, rows: 5, total: 25, next: 5 },
+  works: collectedWorks,
+};
+
 const PAGES: Record<string, { view: string; data: object }> = {
   search: { view: "search", data: search },
   "search-affiliation": { view: "search", data: { ...search, query: "University of Examples", search_type: "affiliation", solr_query: 'affiliation-org-name:"University of Examples"', page: { offset: 25, count: people.length, rows: 25, total: 19_697, next: 50 }, capped: true } satisfies SearchOutput },
@@ -483,6 +499,11 @@ const PAGES: Record<string, { view: string; data: object }> = {
     data: { ...reviewers, source: "orcid", fallback: "OpenAlex's free daily budget is spent: it resets at midnight UTC.", openalex: null, screening: screenedExperts.screening, suggested: screenedExperts.people, query: screenedExperts.solr_query, left_out: [] } satisfies ReviewersOutput,
   },
   panel: { view: "build-panel", data: panel },
+  collected: { view: "collect-works", data: collection },
+  "collected-types": {
+    view: "collect-works",
+    data: { ...collection, work_types: ["book-chapter", "preprint"], filters: [...collection.filters, "of type Book chapter or Preprint"], page: { offset: 0, count: 2, rows: 25, total: 6, next: null }, works: [collectedWorks[2], collectedWorks[3]] } satisfies CollectedWorksOutput,
+  },
   "panel-short": {
     view: "build-panel",
     data: { ...panel, size: 5, members: panel.members.slice(0, 2), alternates: [], countries: [{ code: "US", name: "United States", count: 1 }, { code: "GB", name: "United Kingdom", count: 1 }], stages: [{ stage: "mid", count: 1 }, { stage: "senior", count: 1 }], gaps: ["Only 2 of 5 could be picked from 6 within these limits; of the others, 3 at an institution already on the panel, 1 published with a member.", "No early-career member (earliest work under 10 years ago)."] } satisfies PanelOutput,

@@ -2,7 +2,7 @@
 // result, and anything the reader should not miss while the view is shut.
 //
 // Every function here is pure, so the labels can be tested without a browser.
-import type { ConflictsOutput, CsvOutput, PanelOutput, ReviewersOutput, ExpertsOutput, ExportOutput, FundingListOutput, OffsetPage, RecordOutput, SearchOutput, SnowballOutput, WorksOutput } from "../../../server/output-types";
+import type { CollectedWorksOutput, ConflictsOutput, CsvOutput, PanelOutput, ReviewersOutput, ExpertsOutput, ExportOutput, FundingListOutput, OffsetPage, RecordOutput, SearchOutput, SnowballOutput, WorksOutput } from "../../../server/output-types";
 
 export interface SummaryAlert {
   /** bad: something is wrong. warn: worth a look. */
@@ -143,8 +143,14 @@ function panel(d: PanelOutput): ViewSummary {
   return { title, facts: present([d.countries.length > 0 && count(d.countries.length, "country", "countries"), d.stages.length > 0 && count(d.stages.length, "career stage")]), alerts };
 }
 
+function collected(d: CollectedWorksOutput): ViewSummary {
+  const title = `Works${d.topic ? `: ${shorten(d.topic, 40)}` : ""} · ${count(d.people_read, "person", "people")}`;
+  if (d.page.total === 0 && d.page.offset === 0) return { title, facts: present([d.filters.length > 0 && d.filters.join(", ")]), alerts: [NOTHING] };
+  return { title, facts: present([count(d.page.total, "work"), d.repeats_merged > 0 && `${num(d.repeats_merged)} repeats merged`, shownRange(d.page)]), alerts: d.unread.length > 0 ? [{ tone: "warn", text: `${num(d.unread.length)} not read` }] : [] };
+}
+
 /** The tools that have a label of their own below */
-export const SUMMARIZED_TOOLS = ["orcid_search", "orcid_find_experts", "orcid_snowball", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex", "orcid_check_conflicts", "orcid_export_csv", "orcid_find_reviewers", "orcid_build_panel"];
+export const SUMMARIZED_TOOLS = ["orcid_search", "orcid_find_experts", "orcid_snowball", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex", "orcid_check_conflicts", "orcid_export_csv", "orcid_find_reviewers", "orcid_build_panel", "orcid_collect_works"];
 
 /** The folded label for a tool's result. An unknown tool gets its own name. */
 export function summarize(toolName: string, data: unknown, _args: Args = {}): ViewSummary {
@@ -161,6 +167,7 @@ export function summarize(toolName: string, data: unknown, _args: Args = {}): Vi
     case "orcid_export_csv": return csvExport(data as CsvOutput);
     case "orcid_find_reviewers": return reviewers(data as ReviewersOutput);
     case "orcid_build_panel": return panel(data as PanelOutput);
+    case "orcid_collect_works": return collected(data as CollectedWorksOutput);
     default: return { title: toolName, facts: [], alerts: [] };
   }
 }

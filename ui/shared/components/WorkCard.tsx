@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import type { WorkOutput } from "../../../server/output-types";
 import { contributorsText, sourceText } from "../utils/format";
 
@@ -10,9 +11,11 @@ interface WorkCardProps {
   selected?: boolean;
   onToggle?: () => void;
   selectionFull?: boolean;
+  /** More to show at the foot of the card */
+  extra?: ComponentChildren;
 }
 
-export function WorkCard({ work, selected, onToggle, selectionFull }: WorkCardProps) {
+export function WorkCard({ work, selected, onToggle, selectionFull, extra }: WorkCardProps) {
   const people = contributorsText(work);
   const source = sourceText(work);
   const title = (
@@ -81,6 +84,7 @@ export function WorkCard({ work, selected, onToggle, selectionFull }: WorkCardPr
           </p>
         </details>
       )}
+      {extra}
     </div>
   );
 }
