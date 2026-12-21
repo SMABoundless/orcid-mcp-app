@@ -1,5 +1,5 @@
 export const SERVER_NAME = "orcid-mcp-app";
-export const SERVER_VERSION = "0.3.0";
+export const SERVER_VERSION = "0.4.0";
 
 /** ORCID's Public API. It answers without credentials; with them it allows more reads a day. */
 export const API_URL = "https://pub.orcid.org/v3.0";
@@ -180,3 +180,21 @@ export const RECENT_YEARS = 5;
 export const SCREEN_TITLES = 5;
 /** Countries, departments or roles one search may ask for */
 export const MAX_POSITION_TERMS = 10;
+
+/** Works a snowball checks by default, and at most: each with a DOI is one search, about a tenth of a second at ORCID's pace */
+export const SNOWBALL_DEFAULT_WORKS = 50;
+export const SNOWBALL_MAX_WORKS = 200;
+/** A work with more people on ORCID than this is a large team: left out by default, as it would swamp the list */
+export const SNOWBALL_DEFAULT_TEAM = 50;
+export const SNOWBALL_MAX_TEAM = 500;
+/** Searches a snowball runs at once; ORCID's pacing spaces their sending */
+export const SNOWBALL_WORKERS = 6;
+/** iDs looked up in one search, for people found only in contributor lists */
+export const SNOWBALL_ID_BATCH = 50;
+/** People drawn in the network, at most: the ones sharing most */
+export const NETWORK_NODES = 30;
+/** Shared works kept for each person */
+export const SHARED_TITLES = 5;
+/** Snowballs kept, and for how long, so paging does not search again */
+export const SNOWBALL_CACHE_SIZE = 4;
+export const SNOWBALL_CACHE_MS = 10 * 60 * 1000;
