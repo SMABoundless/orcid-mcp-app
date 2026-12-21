@@ -1,5 +1,7 @@
 # ORCID MCP App
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25471509.svg)](https://doi.org/10.5281/zenodo.25471509)
+
 An MCP server for [ORCID](https://orcid.org/), the registry that gives each researcher a persistent identifier and a record they control, with interactive views for hosts that support [MCP Apps](https://modelcontextprotocol.io).
 
 It answers "who works on this" as well as "who is this person". Beyond looking people up and reading their records, it finds experts on a topic through the titles of their works, screens and ranks them (with OpenAlex, optionally), snowballs to their coauthors, checks reviewers for conflicts of interest, builds balanced review panels, and collects the experts' works for export as RIS or BibTeX, or the people as CSV. Every tool's result opens in an interactive view: shortlists with bars by year, a coauthor network to snowball from, conflict evidence, a panel's mix and gaps, and collections with export buttons.
@@ -358,6 +360,10 @@ The preview pages check layout and colour only. Links, the clipboard, downloads 
 - Funders and employers sometimes fill a city they do not know with "n/a"; the server leaves those out.
 - Some sources put the journal's name in a work's subtitle; the server drops a subtitle that only repeats the journal.
 - Contributor names arrive as each source wrote them, "Laurel L. Haak" or "Haak, L.L.". Exports turn both family-first, keeping particles such as "van der" with the family name.
+
+## Citing
+
+To cite the app, use the DOI [10.5281/zenodo.25471509](https://doi.org/10.5281/zenodo.25471509), which always resolves to the latest release; each release on [Zenodo](https://doi.org/10.5281/zenodo.25471509) also has a DOI of its own. GitHub's "Cite this repository" button gives the same record from [CITATION.cff](CITATION.cff).
 
 ## License
 
