@@ -1,13 +1,14 @@
 // The shapes the tools return as structured content, and the views read.
 // Nothing here is ORCID's own format: every field is one the app has already
 // tidied, so a view never has to know how ORCID nests a date or a name.
-import type { AFFILIATION_KINDS, EXPERT_RANKS, EXPERT_SORTS, INSTITUTION_WHEN, SEARCH_TYPES, TOPIC_FIELDS, WORK_SORTS } from "./constants.js";
+import type { AFFILIATION_KINDS, EXPERT_RANKS, EXPERT_SORTS, EXPERT_SOURCES, INSTITUTION_WHEN, SEARCH_TYPES, TOPIC_FIELDS, WORK_SORTS } from "./constants.js";
 
 export type SearchType = (typeof SEARCH_TYPES)[number];
 export type TopicField = (typeof TOPIC_FIELDS)[number];
 export type InstitutionWhen = (typeof INSTITUTION_WHEN)[number];
 export type ExpertSort = (typeof EXPERT_SORTS)[number];
 export type ExpertRank = (typeof EXPERT_RANKS)[number];
+export type ExpertSource = (typeof EXPERT_SOURCES)[number];
 export type WorkSort = (typeof WORK_SORTS)[number];
 export type AffiliationKind = (typeof AFFILIATION_KINDS)[number];
 
@@ -91,6 +92,64 @@ export interface ExpertsOutput {
   people: ExpertPerson[];
   /** How the candidates' records were read, filtered and ranked; null when they were not */
   screening: ScreeningSummary | null;
+  /** The source asked for */
+  source_asked: ExpertSource;
+  /** The source used: orcid when OpenAlex was asked for but could not be used */
+  source: ExpertSource;
+  /** Why OpenAlex was not used, when it was asked for */
+  fallback: string | null;
+  /** How OpenAlex ranked the authors; null when it did not */
+  openalex: OpenAlexSummary | null;
+}
+
+/** An organisation as OpenAlex knows it */
+export interface OpenAlexInstitution {
+  name: string;
+  /** Two-letter code */
+  country: string | null;
+  /** https://openalex.org/I… */
+  id: string;
+  ror: string | null;
+}
+
+/** What OpenAlex says about one author */
+export interface OpenAlexAuthorOutput {
+  /** https://openalex.org/A… */
+  id: string;
+  /** Works matching the topic and limits */
+  matching_works: number;
+  works_count: number;
+  cited_by_count: number;
+  h_index: number | null;
+  /** Where OpenAlex last saw them publish */
+  institutions: OpenAlexInstitution[];
+}
+
+export interface OpenAlexSummary {
+  /** Works OpenAlex matched: topic in title or abstract, with the limits */
+  works_matched: number;
+  /** Authors of those works OpenAlex ranked and the app read, most matching works first */
+  authors_read: number;
+  /** Authors read who passed the institution, country and count limits */
+  kept: number;
+  /** Of those, how many have no ORCID iD in OpenAlex, and the first of them */
+  unlinked: number;
+  unlinked_named: { name: string; matching_works: number; url: string }[];
+  /** Linked to ORCID but left out by ORCID's own filters (grants, peer reviews, recent change) */
+  orcid_filtered: number;
+  institution: OpenAlexInstitution | null;
+  excluded_institution: OpenAlexInstitution | null;
+  max_authors: number;
+  /** Why the others were left out, the first reason for each */
+  excluded: { reason: string; count: number }[];
+  /** The limits as a reader would say them */
+  filters: string[];
+  /** What OpenAlex charged for this search, in US dollars */
+  cost_usd: number;
+  /** True when an OpenAlex key was sent: a key has its own daily budget */
+  key: boolean;
+  /** The ranking request, without the key, to rerun or check it */
+  query_url: string;
 }
 
 /** A position someone holds now: an employment on their record with no end date, or one still to end */
@@ -139,6 +198,8 @@ export interface PersonScreening {
 export interface ExpertPerson extends PersonOutput {
   /** Null when the records were not read */
   screening: PersonScreening | null;
+  /** Null when OpenAlex did not rank the list */
+  openalex: OpenAlexAuthorOutput | null;
 }
 
 export interface ScreeningSummary {

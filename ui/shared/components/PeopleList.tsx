@@ -107,6 +107,8 @@ interface PeopleResultsProps<P extends PersonOutput> {
   subtitle: ComponentChildren;
   /** Shown above the list, e.g. a warning that many people share a name */
   notice?: ComponentChildren;
+  /** What the folded note under the list is called; "The query sent to ORCID" by default */
+  queryLabel?: string;
   /** What an empty first page says, in place of "No researchers found." */
   empty?: string;
   /** More to show on a person's card, under their organisations */
@@ -114,7 +116,7 @@ interface PeopleResultsProps<P extends PersonOutput> {
 }
 
 /** A page of researchers, each card able to open the person's profile or works in place. Shared by the name and topic searches. */
-export function PeopleResults<P extends PersonOutput>({ page, capped, people, solrQuery, ctx, subtitle, notice, empty, extra }: PeopleResultsProps<P>) {
+export function PeopleResults<P extends PersonOutput>({ page, capped, people, solrQuery, ctx, subtitle, notice, queryLabel, empty, extra }: PeopleResultsProps<P>) {
   const total = page.total;
   return (
     <div class="results-container">
@@ -139,7 +141,7 @@ export function PeopleResults<P extends PersonOutput>({ page, capped, people, so
       )}
       <Pager page={page} onNavigate={ctx.navigate} busy={ctx.busy} />
       <details class="query-note">
-        <summary>The query sent to ORCID</summary>
+        <summary>{queryLabel ?? "The query sent to ORCID"}</summary>
         <code>{solrQuery}</code>
         <p>Organisations are every one on a record, past and present, in no order. The profile gives dates and roles.</p>
       </details>

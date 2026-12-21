@@ -285,7 +285,7 @@ export async function screenCandidates(input: ScreenInput, today: Date = new Dat
       matching_titles: screened.matched.slice(0, SCREEN_TITLES),
       positions: screened.positions,
     };
-    passed.push({ person: { ...person, screening }, order });
+    passed.push({ person: { ...person, screening, openalex: null }, order });
   });
 
   const score = (p: PersonScreening): number[] =>

@@ -52,7 +52,7 @@ function search(d: SearchOutput): ViewSummary {
 function experts(d: ExpertsOutput): ViewSummary {
   const where = d.institution ? ` at ${shorten(d.institution, 30)}` : "";
   const title = `Experts: ${shorten(d.topic, 50)}${where}`;
-  const read = d.screening ? `${d.screening.screened} records read` : null;
+  const read = d.openalex ? "ranked by OpenAlex" : d.screening ? `${d.screening.screened} records read` : null;
   if (d.page.count === 0 && d.page.offset === 0) return { title, facts: present([read]), alerts: [NOTHING] };
   return { title, facts: present([count(d.page.total, "researcher"), read, shownRange(d.page)]), alerts: [] };
 }

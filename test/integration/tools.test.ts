@@ -8,7 +8,7 @@ import { SKILL_URI } from "../../server/resources/skill.js";
 import { UI_FILES } from "../../server/resources/ui-resources.js";
 import { SUMMARIZED_TOOLS } from "../../ui/shared/utils/summary.js";
 import {
-  api, bulk, found, fullWork, fundingGroup, record, refusal, results, startHarness, textOf, tokenRequest, workGroup, workSummary,
+  api, bulk, found, openalexApi, fullWork, fundingGroup, record, refusal, results, startHarness, textOf, tokenRequest, workGroup, workSummary,
   type Call, type Harness, type Route,
 } from "../helpers/harness.js";
 
@@ -234,6 +234,7 @@ test("a topic search finding nobody suggests what to loosen; one that cannot be 
 });
 
 const THIRD = "0000-0003-0000-0011";
+const FOURTH = "0000-0003-0000-002X";
 const activitiesOf = (orcid: string, spec: Parameters<typeof record>[1]) => record(orcid, spec)["activities-summary"];
 
 test("screening reads the candidates' records, keeps those who pass and ranks them by matching works", async () => {
@@ -315,9 +316,151 @@ test("screening that cannot be done never reaches ORCID; without screening, noth
   });
 });
 
+// ---------- Ranking by OpenAlex ----------
+
+const OA = "https://openalex.org/";
+const NU = { id: `${OA}I1`, display_name: "Example University", ror: "https://ror.org/000e0be47", country_code: "US", lineage: [`${OA}I1`] };
+const NU_MED = { id: `${OA}I9`, display_name: "Example University School of Medicine", ror: null, country_code: "US", lineage: [`${OA}I9`, `${OA}I1`] };
+const ELSEWHERE = { id: `${OA}I7`, display_name: "Mockford College", ror: null, country_code: "GB", lineage: [`${OA}I7`] };
+const oaAuthor = (n: number, name: string, orcid: string | null, now: object[], before: object[] = []) => ({
+  id: `${OA}A${n}`, display_name: name, orcid: orcid ? `https://orcid.org/${orcid}` : null, works_count: 40 + n, cited_by_count: 1000 + n,
+  summary_stats: { h_index: 10 + n }, last_known_institutions: now, affiliations: before.map(institution => ({ institution, years: [2015] })),
+});
+
+const openalexRoutes = (orcidReply?: (q: string) => string[]): Route[] => [
+  { name: "institution", match: openalexApi("/institutions", { search: "Example University" }), headers: { "x-ratelimit-cost-usd": "0.001" }, reply: { results: [{ ...NU, works_count: 1000 }] } },
+  { name: "institution by ROR", match: openalexApi("/institutions/ror:000e0be47"), reply: NU },
+  {
+    name: "ranking",
+    match: openalexApi("/works", { group_by: "authorships.author.id" }),
+    headers: { "x-ratelimit-cost-usd": "0.001" },
+    reply: {
+      meta: { count: 321 },
+      group_by: [
+        { key: `${OA}A1`, key_display_name: "Ada Example", count: 12 },
+        { key: `${OA}A2`, key_display_name: "Bea Sample", count: 8 },
+        { key: `${OA}A3`, key_display_name: "Cy Unlinked", count: 6 },
+        { key: `${OA}A4`, key_display_name: "Dee Moved", count: 5 },
+        { key: `${OA}A5`, key_display_name: "Eve Once", count: 1 },
+      ],
+    },
+  },
+  {
+    name: "authors",
+    match: openalexApi("/authors"),
+    headers: { "x-ratelimit-cost-usd": "0.0001" },
+    reply: {
+      results: [
+        oaAuthor(1, "Ada Example", ID, [NU_MED]),
+        oaAuthor(2, "Bea Sample", OTHER, [NU]),
+        oaAuthor(3, "Cy Unlinked", null, [NU]),
+        oaAuthor(4, "Dee Moved", THIRD, [ELSEWHERE], [NU]),
+        oaAuthor(5, "Eve Once", FOURTH, [NU]),
+      ],
+    },
+  },
+  {
+    name: "profiles",
+    match: api("/expanded-search/", { q: /^orcid:\(/ }),
+    reply: (call: Call) => {
+      const q = call.url.searchParams.get("q") ?? "";
+      const ids = orcidReply ? orcidReply(q) : [...q.matchAll(/"(\d{4}-\d{4}-\d{4}-\d{3}[\dX])"/g)].map(m => m[1]);
+      const names: Record<string, [string, string]> = { [ID]: ["Ada", "Example"], [OTHER]: ["Bea", "Sample"], [THIRD]: ["Dee", "Moved"], [FOURTH]: ["Eve", "Once"] };
+      return results(ids.map(id => found(id, ...(names[id] ?? ["X", "Y"]), { "institution-name": ["Example University"] })));
+    },
+  },
+];
+
+test("ranking by OpenAlex keeps the authors with an ORCID iD at the institution now, most matching works first", async () => {
+  await run(openalexRoutes(), async ({ client, calls, unmatched }) => {
+    const result = await client.callTool({
+      name: "orcid_find_experts",
+      arguments: { topic: "scoping review", synonyms: ["evidence synthesis"], institution: "Example University", min_matching_works: 2, source: "openalex" },
+    });
+    const text = textOf(result);
+    assert.notEqual(result.isError, true, text);
+    assert.deepEqual(unmatched, []);
+    assert.match(text, /^ORCID experts ranked by OpenAlex: 2 researchers with an ORCID iD; showing 1–2, most matching works first\./);
+    assert.ok(text.includes("Searched in: titles and abstracts of works, in OpenAlex."));
+    assert.ok(text.includes("OpenAlex: 321 works matched, leaving out works with more than 20 authors; read the 5 authors with most matching works; kept 3."));
+    assert.ok(text.includes("Kept only people at Example University now; with at least 2 matching works."));
+    assert.ok(text.includes("Left out: 1 not at Example University now; 1 with fewer than 2 matching works."), "someone who moved away is left out; a school counts as its university");
+    assert.ok(text.includes("Not listed, as OpenAlex has no ORCID iD for them: 1, including Cy Unlinked (6)."));
+    assert.ok(text.includes("1. Ada Example — 0000-0002-1825-0097"));
+    assert.ok(text.includes("   OpenAlex: 12 matching works of 41; h-index 11; 1,001 citations"));
+    assert.ok(text.includes("   Publishing now at: Example University School of Medicine (United States)"));
+    assert.ok(text.includes("OpenAlex charged $0.0021 for this search, from the free budget of $0.10 a day"));
+    assert.ok(text.includes("OpenAlex builds author profiles automatically"));
+
+    const works = calls.find(c => c.url.pathname === "/works")!;
+    assert.equal(works.url.searchParams.get("filter"), 'title_and_abstract.search:"scoping review" OR "evidence synthesis",authorships.institutions.lineage:I1,authors_count:<21');
+    assert.equal(works.url.searchParams.get("api_key"), null, "no key, none sent");
+
+    const d = data<ExpertsOutput>(result);
+    assert.equal(d.source, "openalex");
+    assert.equal(d.fallback, null);
+    assert.deepEqual(d.people.map(p => [p.orcid, p.openalex?.matching_works]), [[ID, 12], [OTHER, 8]]);
+    assert.equal(d.openalex?.unlinked, 1);
+    assert.equal(d.openalex?.institution?.ror, "https://ror.org/000e0be47");
+
+    const asked = calls.length;
+    const next = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "scoping review", synonyms: ["evidence synthesis"], institution: "Example University", min_matching_works: 2, source: "openalex", count: 1, offset: 1 } });
+    assert.equal(calls.length, asked, "the next page asks no one again");
+    assert.deepEqual(data<ExpertsOutput>(next).people.map(p => p.orcid), [OTHER]);
+  });
+});
+
+test("ranking by OpenAlex sends the key when there is one, never shows it, and lets ORCID apply its own filters", async () => {
+  await run(openalexRoutes(q => (q.includes("funding-titles:[* TO *]") ? [ID] : [ID, OTHER, THIRD, FOURTH])), async ({ client, calls }) => {
+    const result = await client.callTool({
+      name: "orcid_find_experts",
+      arguments: { topic: "scoping review", institution: "https://ror.org/000e0be47", institution_when: "any", has_funding: true, published_since: 2021, source: "openalex" },
+    });
+    const text = textOf(result);
+    assert.equal(calls.find(c => c.url.pathname === "/works")?.url.searchParams.get("api_key"), "test-key-123");
+    assert.ok(!text.includes("test-key-123") && !JSON.stringify(result.structuredContent).includes("test-key-123"), "the key appears nowhere in the reply");
+    assert.ok(text.includes("from the OpenAlex key's budget of $1 a day"));
+    assert.ok(calls.some(c => c.url.pathname === "/institutions/ror:000e0be47"), "a ROR ID is looked up, not searched for");
+    assert.match(calls.find(c => c.url.pathname === "/works")!.url.searchParams.get("filter")!, /publication_year:2021-,/);
+    assert.ok(text.includes("Left out by ORCID's own filters (grants, peer reviews or recent change): 3."));
+    assert.ok(text.includes("with grants on their record"));
+    assert.deepEqual(data<ExpertsOutput>(result).people.map(p => p.orcid), [ID]);
+  }, { OPENALEX_API_KEY: "test-key-123" });
+});
+
+test("when OpenAlex is off or out of budget, the search ranks from ORCID records and says why", async () => {
+  const orcidCandidates: Route = { name: "candidates", match: api("/expanded-search/", { rows: "100" }), reply: results([]) };
+  await run([
+    { name: "spent", match: openalexApi("/works"), status: 429, reply: { error: "Rate limit exceeded", message: "Daily budget exhausted." } },
+    orcidCandidates,
+  ], async ({ client }) => {
+    const result = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "scoping review", source: "openalex" } });
+    const text = textOf(result);
+    assert.notEqual(result.isError, true, text);
+    assert.ok(text.includes("Note: OpenAlex was asked for but could not be used: OpenAlex's daily budget is spent for this IP address (a free OPENALEX_API_KEY gives $1 a day of its own): Daily budget exhausted. Ranked instead by reading ORCID records."));
+    const d = data<ExpertsOutput>(result);
+    assert.deepEqual([d.source_asked, d.source, d.openalex], ["openalex", "orcid", null]);
+    assert.equal(d.screening?.rank_by, "matching_works", "the fallback ranks by matching works");
+  });
+  await run([orcidCandidates], async ({ client, calls }) => {
+    const result = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "scoping review", source: "openalex" } });
+    assert.ok(textOf(result).includes("OpenAlex is turned off in this app's settings (OPENALEX=off)."));
+    assert.ok(calls.every(c => c.url.hostname !== "api.openalex.org"), "OpenAlex is not asked");
+  }, { OPENALEX: "off" });
+});
+
+test("ranking by OpenAlex refuses what it cannot do before asking anyone", async () => {
+  await run([], async ({ client, calls }) => {
+    const roles = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "scoping review", roles: ["librarian"], source: "openalex" } });
+    assert.match(textOf(roles), /Departments and roles come from ORCID records/);
+    const star = await client.callTool({ name: "orcid_find_experts", arguments: { topic: "librar*", source: "openalex" } });
+    assert.match(textOf(star), /takes no \* endings: give whole words in place of “librar\*”/);
+    assert.equal(calls.length, 0);
+  });
+});
+
 // ---------- Snowball ----------
 
-const FOURTH = "0000-0003-0000-002X";
 const SNOW_WORKS = [
   { code: 1, title: "A scoping review of examples", date: "2024", doi: "10.5555/one" },
   { code: 2, title: "Scoping reviews in practice", date: "2022", doi: "10.5555/two" },

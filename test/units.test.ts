@@ -8,9 +8,10 @@ import { fuzzyDate, organization, organizationUrl, stampDate, text, webUrl } fro
 import { fundingsOf } from "../server/services/funding.js";
 import { checkCharacter, InputError, looksLikeOrcid, normalizeDoi, readOrcid } from "../server/services/ids.js";
 import { toPerson } from "../server/services/people.js";
-import { affiliationQuery, buildExpertQuery, buildQuery, escapeWord, nameQuery, nameWords, phrase, readDay, readIssn, topicTerm, type ExpertQueryInput } from "../server/services/query.js";
+import { readRor, affiliationQuery, buildExpertQuery, buildQuery, escapeWord, nameQuery, nameWords, phrase, readDay, readIssn, topicTerm, type ExpertQueryInput } from "../server/services/query.js";
 import { affiliationSections, displayName, primaryOf, toRecord } from "../server/services/records.js";
 import { eligibleWorks, network, type Snowball } from "../server/services/snowball.js";
+import { describeOpenAlex, openalexOff, searchExpression } from "../server/services/openalex.js";
 import { countryName, currentPositions, readCountry, screenActivities, screenProblem, titleMatcher } from "../server/services/screen.js";
 import { cut, paragraphs, plainText } from "../server/services/text.js";
 import {
@@ -708,7 +709,7 @@ test("a folded topic search says the topic, the institution and what came back",
   const page = (offset: number, count: number, total: number, next: number | null) => ({ offset, count, rows: 25, total, next });
   const d = (over: Partial<ExpertsOutput>): ExpertsOutput => ({
     topic: "scoping review", synonyms: [], also_require: [], search_in: ["titles"], institution: null, institution_when: "current", exclude_institution: null,
-    has_funding: false, reviews_for: null, active_since: null, sort: "relevance", filters: [], notes: [], solr_query: "", page: page(0, 25, 395, 25), capped: false, people: [], screening: null, ...over,
+    has_funding: false, reviews_for: null, active_since: null, sort: "relevance", filters: [], notes: [], solr_query: "", page: page(0, 25, 395, 25), capped: false, people: [], screening: null, source_asked: "orcid", source: "orcid", fallback: null, openalex: null, ...over,
   });
   assert.deepEqual(summarize("orcid_find_experts", d({})), { title: "Experts: scoping review", facts: ["395 researchers", "showing 1–25"], alerts: [] });
   assert.deepEqual(summarize("orcid_find_experts", d({ institution: "Northwestern University", page: page(0, 0, 0, null) })), { title: "Experts: scoping review at Northwestern University", facts: [], alerts: [{ tone: "warn", text: "Nothing found" }] });
@@ -834,4 +835,30 @@ test("a folded snowball says whose it is, the people found and the works checked
   } as unknown as SnowballOutput;
   assert.deepEqual(summarize("orcid_snowball", d), { title: "Snowball: Ada Example · scoping review", facts: ["75 people", "37 works checked", "showing 1–25"], alerts: [] });
   assert.deepEqual(summarize("orcid_snowball", { ...d, page: { offset: 0, count: 0, rows: 25, total: 0, next: null } }).alerts, [{ tone: "warn", text: "Nothing found" }]);
+});
+
+// ---------- Ranking by OpenAlex ----------
+
+test("OpenAlex's title-and-abstract search gets the topic's words joined with OR, and required words with AND", () => {
+  assert.equal(searchExpression(["scoping review"], []), '"scoping review"');
+  assert.equal(searchExpression(["scoping review", "evidence synthesis", "librarian"], []), '"scoping review" OR "evidence synthesis" OR librarian');
+  assert.equal(searchExpression(["scoping review", "systematic review"], ["librarian", "search filter"]), '("scoping review" OR "systematic review") AND librarian AND "search filter"');
+  assert.equal(searchExpression(['"umbrella, review"'], []), '"umbrella review"', "a comma would end the filter, and quotes typed are not doubled");
+});
+
+test("a ROR ID is read from its address or alone; a name is not one", () => {
+  assert.equal(readRor("https://ror.org/000e0be47"), "000e0be47");
+  assert.equal(readRor("000E0BE47"), "000e0be47");
+  assert.equal(readRor("Northwestern University"), null);
+});
+
+test("the startup log says whether OpenAlex has a key or is off, and never what the key is", () => {
+  assert.match(describeOpenAlex({}), /No OpenAlex key is set, and none is needed/);
+  const keyed = describeOpenAlex({ OPENALEX_API_KEY: "secret-123" });
+  assert.match(keyed, /OpenAlex key is set/);
+  assert.ok(!keyed.includes("secret-123"));
+  assert.match(describeOpenAlex({ OPENALEX: "off", OPENALEX_API_KEY: "secret-123" }), /OpenAlex is turned off/);
+  assert.equal(openalexOff({ OPENALEX: "false" }), true);
+  assert.equal(openalexOff({ OPENALEX: "on" }), false);
+  assert.equal(openalexOff({}), false);
 });
