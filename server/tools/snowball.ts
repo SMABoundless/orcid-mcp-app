@@ -6,6 +6,8 @@ import type { SnowballOutput, SnowballPerson } from "../output-types.js";
 import { InputError } from "../services/ids.js";
 import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
 import { network, snowball } from "../services/snowball.js";
+import { snowballRows } from "../services/people-csv.js";
+import { rememberPeople } from "../services/store.js";
 import { deprecatedNote } from "./record.js";
 import { CountSchema, OrcidIdSchema, YearSchema } from "./schemas.js";
 import { num, personEntry } from "./search.js";
@@ -77,6 +79,7 @@ Returns: the people found, most shared works first, each with their names and or
         max_team: args.max_team,
       });
       const kept = s.people.filter(p => p.shared >= args.min_shared);
+      rememberPeople({ label: `people who share works with ${s.seed.name}`, tool: "orcid_snowball", ...snowballRows(kept) });
       const people = kept.slice(args.offset, args.offset + args.count);
       const end = args.offset + people.length;
 

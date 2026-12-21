@@ -9,7 +9,9 @@ import type { ExpertPerson, ExpertSort, ExpertsOutput, OffsetPage, OpenAlexAutho
 import { InputError } from "../services/ids.js";
 import { RECENTLY_UPDATED, searchPeople } from "../services/people.js";
 import { buildExpertQuery } from "../services/query.js";
+import { expertRows } from "../services/people-csv.js";
 import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { rememberPeople } from "../services/store.js";
 import { openalexSource } from "../services/openalex.js";
 import { rankExperts, SourceUnavailable, type RankedExperts, type RankQuery } from "../services/ranking.js";
 import { countryName, readCountry, screenCandidates, screenProblem } from "../services/screen.js";
@@ -211,6 +213,7 @@ Returns: the researchers, with the total found, the filters as applied and the q
           query_url: r.query_url,
         };
         rankNotes.push(...r.notes);
+        rememberPeople({ label: `experts on ${quoted([args.topic, ...args.synonyms])}, ranked by OpenAlex`, tool: "orcid_find_experts", ...expertRows(ranked.people) });
         people = ranked.people.slice(args.offset, args.offset + args.count);
         const end = args.offset + people.length;
         page = { offset: args.offset, count: people.length, rows: args.count, total: ranked.people.length, next: people.length > 0 && end < ranked.people.length ? end : null };
@@ -231,6 +234,7 @@ Returns: the researchers, with the total found, the filters as applied and the q
           roles: args.roles,
         });
         screening = screened.summary;
+        rememberPeople({ label: `experts on ${quoted([args.topic, ...args.synonyms])}, screened`, tool: "orcid_find_experts", ...expertRows(screened.people) });
         people = screened.people.slice(args.offset, args.offset + args.count);
         const end = args.offset + people.length;
         page = { offset: args.offset, count: people.length, rows: args.count, total: screened.people.length, next: people.length > 0 && end < screened.people.length ? end : null };
@@ -239,6 +243,7 @@ Returns: the researchers, with the total found, the filters as applied and the q
         people = found.people.map(p => ({ ...p, screening: null, openalex: null }));
         page = found.page;
         capped = found.capped;
+        rememberPeople({ label: `experts on ${quoted([args.topic, ...args.synonyms])}${args.offset > 0 || page.total > people.length ? ` (${num(args.offset + 1)}–${num(args.offset + people.length)} of ${num(page.total)})` : ""}`, tool: "orcid_find_experts", ...expertRows(people) });
       }
 
       const output: ExpertsOutput = {

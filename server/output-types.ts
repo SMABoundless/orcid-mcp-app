@@ -499,3 +499,90 @@ export interface SnowballOutput {
   people: SnowballPerson[];
   network: { nodes: NetworkNode[]; links: NetworkLink[] };
 }
+
+// ---------- Conflicts of interest ----------
+
+/** One person in a conflict check */
+export interface ConflictPerson {
+  orcid: string;
+  /** The iD as given, when it is a retired duplicate of `orcid` */
+  deprecated_id: string | null;
+  url: string;
+  name: string;
+  /** Where they work now, by their record */
+  organizations: string[];
+  /** Their works published in the years checked */
+  works_in_window: number;
+  /** How many people on the other side they share a work or an organisation with */
+  conflicts: number;
+  /** Why the record could not be read; null when it was */
+  error: string | null;
+}
+
+/** An organisation two people were at in the same years */
+export interface ConflictOrganization {
+  organization: string;
+  /** The organisation's ROR or other identifier address, when the records carry one */
+  id_url: string | null;
+  /** First and last year both were there; to is null when both still are */
+  from: number | null;
+  to: number | null;
+  /** What each was there: employment, education, qualification or invited-position, and the role when given */
+  author_kind: AffiliationKind;
+  author_role: string | null;
+  reviewer_kind: AffiliationKind;
+  reviewer_role: string | null;
+  /** The department, when both records name the same one */
+  department: string | null;
+}
+
+/** An author and a reviewer with something in common in the years checked */
+export interface ConflictPair {
+  author: string;
+  reviewer: string;
+  /** Works both list, newest first, the first few */
+  works: SharedWork[];
+  work_count: number;
+  organizations: ConflictOrganization[];
+}
+
+export interface ConflictsOutput {
+  years: number;
+  /** The years checked, from and to, both included */
+  from: number;
+  to: number;
+  authors: ConflictPerson[];
+  reviewers: ConflictPerson[];
+  /** Where the reviewers came from: the iDs given, or the people list last shown */
+  reviewers_from: "given" | "list";
+  /** What that list was, when reviewers came from one */
+  list_label: string | null;
+  /** People on that list past the most one check takes */
+  list_left_out: number;
+  /** Pairs with a shared work or organisation, in the reviewers' order */
+  pairs: ConflictPair[];
+  /** Pairs compared: both records read, and not the same person */
+  pairs_checked: number;
+  /** iDs given on both sides, not compared with themselves */
+  same_person: string[];
+}
+
+// ---------- CSV export ----------
+
+export interface CsvOutput {
+  format: "csv";
+  filename: string;
+  mime_type: string;
+  content: string;
+  /** People in the file */
+  records: number;
+  columns: string[];
+  /** What the list was: "experts on “scoping review”", or "the iDs given" */
+  list_label: string;
+  /** The tool that made the list, when the file is the last list shown */
+  list_tool: string | null;
+  /** iDs given that ORCID's search did not find */
+  not_found: string[];
+  duplicates_removed: number;
+  exported_at: string;
+}

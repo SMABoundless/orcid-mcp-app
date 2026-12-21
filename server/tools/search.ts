@@ -6,7 +6,9 @@ import type { PersonOutput, SearchOutput } from "../output-types.js";
 import { InputError } from "../services/ids.js";
 import { searchPeople } from "../services/people.js";
 import { buildQuery } from "../services/query.js";
+import { plainRows } from "../services/people-csv.js";
 import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { rememberPeople } from "../services/store.js";
 import { CountSchema } from "./schemas.js";
 
 export const num = (n: number): string => n.toLocaleString("en-US");
@@ -62,6 +64,7 @@ Returns: the researchers, with the total found and the query as it was sent to O
       const built = buildQuery(query, search_type, affiliation);
       if (built.problem !== null) throw new InputError(built.problem);
       const { people, page, capped } = await searchPeople(built.solr, count, offset);
+      rememberPeople({ label: `search results for “${query}”${offset > 0 || page.total > people.length ? ` (${num(offset + 1)}–${num(offset + people.length)} of ${num(page.total)})` : ""}`, tool: "orcid_search", ...plainRows(people) });
       const output: SearchOutput = { query, search_type, affiliation: affiliation || null, solr_query: built.solr, page, capped, people };
       if (people.length === 0) {
         const none = offset > 0 ? `No researchers on this page (${num(page.total)} in all).` : `No researchers found for “${query}”${affiliation ? ` at “${affiliation}”` : ""}.`;

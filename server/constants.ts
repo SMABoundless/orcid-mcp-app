@@ -1,5 +1,5 @@
 export const SERVER_NAME = "orcid-mcp-app";
-export const SERVER_VERSION = "0.5.0";
+export const SERVER_VERSION = "0.6.0";
 
 /** ORCID's Public API. It answers without credentials; with them it allows more reads a day. */
 export const API_URL = "https://pub.orcid.org/v3.0";
@@ -212,3 +212,26 @@ export const OPENALEX_DEFAULT_AUTHORS = 20;
 export const OPENALEX_MAX_AUTHORS = 500;
 /** Authors without an ORCID iD named in a reply, at most */
 export const OPENALEX_UNLINKED_NAMED = 5;
+
+/** A conflict check reads every record: up to this many on each side */
+export const CONFLICT_MAX_AUTHORS = 20;
+export const CONFLICT_MAX_REVIEWERS = 50;
+/** Years looked back for shared works and organisations: four, as the NSF's 48 months */
+export const CONFLICT_DEFAULT_YEARS = 4;
+export const CONFLICT_MAX_YEARS = 20;
+export const CONFLICT_WORKERS = 6;
+/** Shared works kept for each pair */
+export const CONFLICT_WORKS = 5;
+/** Records read for a check, kept for a few minutes so a second check with a changed list reads only the new people */
+export const CONFLICT_CACHE_SIZE = 200;
+export const CONFLICT_CACHE_MS = 10 * 60 * 1000;
+/** A title shorter than this, or of fewer words, is too common ("Editorial") to say two works are one */
+export const CONFLICT_TITLE_CHARS = 20;
+export const CONFLICT_TITLE_WORDS = 3;
+
+/** People in one CSV file, at most */
+export const CSV_MAX_PEOPLE = 1000;
+/** iDs looked up in one search, when a CSV is made from iDs */
+export const CSV_ID_BATCH = 50;
+/** Rows shown in the CSV view's preview */
+export const CSV_PREVIEW_ROWS = 10;

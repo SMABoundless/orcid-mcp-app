@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createServer } from "../../server/create-server.js";
-import type { SnowballOutput, ExpertsOutput, ExportOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
+import type { ConflictsOutput, CsvOutput, SnowballOutput, ExpertsOutput, ExportOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
 
 const CARBERRY = "0000-0002-1825-0097";
 
@@ -77,6 +77,21 @@ test("a snowball from ORCID's example record finds no one, and from a real coaut
   const counts = s.people.map(p => p.shared);
   assert.deepEqual(counts, [...counts].sort((a, b) => b - a), "most shared first");
   assert.equal(s.network.nodes[0].orcid, seed);
+});
+
+test("the people a snowball found are checked for conflicts with its seed, and saved as a spreadsheet with the results", async () => {
+  const found = await call<ExpertsOutput>("orcid_find_experts", { topic: "scoping review", search_in: ["titles"], institution: "Northwestern University", count: 5 });
+  const seed = found.people[0].orcid;
+  const s = await call<SnowballOutput>("orcid_snowball", { orcid_id: seed, max_works: 30 });
+  assert.ok(s.people.length > 0, "the seed shares works with someone");
+  const c = await call<ConflictsOutput>("orcid_check_conflicts", { authors: [seed], years: 20 });
+  assert.equal(c.reviewers_from, "list");
+  assert.equal(c.reviewers.length, Math.min(s.page.total, 50));
+  assert.ok(c.pairs.some(p => p.work_count > 0), "people who share the seed's works are found to share works");
+  const csv = await call<CsvOutput>("orcid_export_csv", {});
+  assert.equal(csv.list_tool, "orcid_snowball");
+  assert.ok(csv.columns.includes("shared_works") && csv.columns.includes("conflict_check"));
+  assert.equal(csv.records, s.page.total);
 });
 
 test("OpenAlex ranks a topic's authors at an institution, and ORCID supplies their profiles", async () => {
