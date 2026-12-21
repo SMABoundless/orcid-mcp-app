@@ -18,7 +18,7 @@ A record shows only what its owner added and made public. Many hold a name and n
 | Tool | What it does |
 |---|---|
 | `orcid_search` | Find researchers by name, organisation, keyword or DOI, or with ORCID's own search syntax. An `affiliation` narrows any search to one organisation, by name or ROR ID |
-| `orcid_find_experts` | Find researchers who work on a topic: their work titles, keywords, biography or grant titles mention it. Narrow by institution (current, past or any), grants, a journal they review for, and how recently their record changed. Screening reads the candidates' records to filter by publication years, country, department and role, and to rank by how many of their works match |
+| `orcid_find_experts` | Find researchers who work on a topic: their work titles, keywords, biography or grant titles mention it. Narrow by institution (current, past or any), grants, a journal they review for, and how recently their record changed. Screening reads the candidates' records to filter by publication years, country, department and role, and to rank by how many of their works match. Or let OpenAlex rank them by matching works in titles and abstracts, with h-index and citations, falling back to ORCID when OpenAlex is unavailable |
 | `orcid_snowball` | Find the people a researcher works with: everyone who lists one of their works by DOI, or whom their works name as contributors with an iD, ranked by how many works they share, with a network of who works with whom. Keep to the researcher's works on a topic or in some years, and snowball on from anyone found |
 | `orcid_read_record` | A researcher's profile: names, biography, keywords, other identifiers, links, and each section of affiliations with dates; counts of works, funding and peer reviews |
 | `orcid_read_works` | A researcher's works, with contributors and abstracts where the record has them; filter by year and type, sort by date, title or type, page through them |
@@ -96,6 +96,8 @@ Every setting is optional.
 | Variable | Purpose | Default |
 |---|---|---|
 | `ORCID_CLIENT_ID`, `ORCID_CLIENT_SECRET` | A public API client's credentials, for a larger daily allowance. Both or neither | none |
+| `OPENALEX_API_KEY` | An OpenAlex key, for ranking experts by OpenAlex with a budget of its own ($1 a day, free from openalex.org). Without one, the free $0.10 a day shared by the IP address is used | none |
+| `OPENALEX` | `off` stops the app contacting OpenAlex: searches asking for it rank from ORCID records instead | on |
 | `VIEWS_START` | Whether views arrive `folded` or `open` | `folded` |
 | `FULL_TEXT_LINKS` | Where "Full text" links go: `libkey`, `resolver` or `off` | `libkey`, or `resolver` when `LINK_RESOLVER_URL` is set |
 | `LIBKEY_LIBRARY_ID` | Your library's LibKey number, to skip LibKey's "choose your library" step | none |
@@ -189,6 +191,22 @@ Any of these arguments makes the tool read the records of the first candidates (
 - When there are more candidates than `screen_limit`, only the first are read, in the order `sort` gives. The reply and the view say so; narrowing the search (an institution, for example) lets screening cover everyone.
 - One unreadable record is left out and counted; if none can be read, the tool reports ORCID's error.
 
+#### Ranking by OpenAlex
+
+With `source: "openalex"`, OpenAlex ranks the experts and ORCID supplies their profiles. ORCID's search can find people but not count their output; OpenAlex can, across titles and abstracts, in one request.
+
+1. OpenAlex finds the works whose title or abstract holds the topic (or a synonym, with each of `also_require`), within the years, institution and countries asked for, leaving out works with more than `max_authors` authors (20 by default). It counts each author's matching works and returns the 200 with most.
+2. The app reads those 200 authors from OpenAlex, in two requests, and keeps those who fit: at the institution now (`current`), before (`past`) or ever (`any`), counting a school or hospital as part of its university; never at `exclude_institution`; publishing now in one of `countries`; with at least `min_matching_works`.
+3. ORCID looks up the kept authors who have an ORCID iD, 50 to a search, and applies `has_funding`, `reviews_for` and `active_since` as it does. Authors without an iD are counted and named, not listed.
+
+Each person comes back with their ORCID names and organisations, and OpenAlex's count of matching works, total works, h-index, citations and where they publish now. The reply gives the ranking request, so it can be checked or rerun, and what it cost.
+
+- **Cost.** A search costs about $0.001 to $0.002 against OpenAlex's daily budget: $0.10 a day without a key, shared by everyone on the same IP address (about 50 searches), or $1 a day with a free `OPENALEX_API_KEY`. A name for the institution costs one search more; a ROR ID is a free lookup. The ranking is kept for 10 minutes, so paging costs nothing.
+- **Fallback.** If OpenAlex is turned off (`OPENALEX=off`), its budget is spent, or it cannot be reached, the tool ranks from ORCID records instead (screening, by matching works) and says why at the top of the reply and the view.
+- **Why `max_authors`.** In a test on "scoping review" or "systematic review" at Northwestern, 2021–2025, a few consortium papers with one Northwestern author filled the top 200 with outside coauthors: 20 of the 200 were at Northwestern. Leaving out works with more than 20 authors raised that to 106.
+- **Not with OpenAlex:** `departments` and `roles` (they come from ORCID records), `*` endings (OpenAlex matches the forms of a word itself), and `search_in`, `sort` and `screen_limit`, which belong to ORCID's search.
+- OpenAlex builds author profiles automatically and sometimes merges or splits people. Where its profile and an ORCID record disagree, the record, kept by the person, is the better guide.
+
 ### Snowballing from a researcher
 
 `orcid_snowball` starts from one person, the seed, and finds the people who share their works, two ways:
@@ -229,6 +247,7 @@ Nothing is written to disk. While it runs, the server holds in memory the last e
 
 - `pub.orcid.org`, for everything.
 - `orcid.org/oauth/token`, once, only when credentials are set. The client ID and secret are sent nowhere else, and are never written to the log.
+- `api.openalex.org`, only for a topic search with `source: "openalex"`, and never when `OPENALEX=off`. It is sent the topic and limits, and the key when one is set; the key is never written to a reply or the log.
 
 The views load nothing from the network: fonts are built in. Links you press open in your browser.
 
@@ -238,7 +257,7 @@ The views load nothing from the network: fonts are built in. Links you press ope
 npm test                # offline: unit tests, and end-to-end tests with ORCID replaced by canned replies
 npm run typecheck:test  # type-checks the tests and scripts, which neither npm test nor the build does
 npm run build           # type-checks the views against the server's output types, then builds everything
-npm run test:live       # nine checks against the real ORCID, using its own example record; needs the network
+npm run test:live       # ten checks against the real ORCID and OpenAlex, using its own example record; needs the network
 npm run preview         # writes dist/preview/*.html: each view with made-up data, to open in a browser
 ```
 

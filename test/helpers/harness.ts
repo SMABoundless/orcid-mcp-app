@@ -11,6 +11,7 @@ import { resetToken, throttle } from "../../server/services/client.js";
 import { clearRecords } from "../../server/services/records.js";
 import { clearScreening } from "../../server/services/screen.js";
 import { clearSnowballs } from "../../server/services/snowball.js";
+import { clearRankings } from "../../server/services/ranking.js";
 import { clearStore } from "../../server/services/store.js";
 import { clearWorks } from "../../server/services/works.js";
 
@@ -45,7 +46,8 @@ export interface Harness {
   close: () => Promise<void>;
 }
 
-const CREDENTIALS = ["ORCID_CLIENT_ID", "ORCID_CLIENT_SECRET"];
+/** Settings cleared for each test, so the machine running the tests does not change what they see */
+const CREDENTIALS = ["ORCID_CLIENT_ID", "ORCID_CLIENT_SECRET", "OPENALEX_API_KEY", "OPENALEX"];
 
 /** Forgets everything the server keeps between calls: the token, records, full works and the last list. */
 function forget(): void {
@@ -53,6 +55,7 @@ function forget(): void {
   clearRecords();
   clearScreening();
   clearSnowballs();
+  clearRankings();
   clearWorks();
   clearStore();
 }
@@ -150,6 +153,11 @@ const paramsMatch = (url: URL, params: Params): boolean =>
 export function api(path: string, params: Params = {}): Route["match"] {
   return call =>
     call.method === "GET" && call.url.hostname === "pub.orcid.org" && decodeURIComponent(call.url.pathname) === `/v3.0${path}` && paramsMatch(call.url, params);
+}
+
+/** Matches a GET to OpenAlex's API, by path and parameters. */
+export function openalexApi(path: string, params: Params = {}): Route["match"] {
+  return call => call.method === "GET" && call.url.hostname === "api.openalex.org" && decodeURIComponent(call.url.pathname) === path && paramsMatch(call.url, params);
 }
 
 /** Matches the exchange of credentials for a token. */

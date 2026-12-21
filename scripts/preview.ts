@@ -216,8 +216,12 @@ const experts: ExpertsOutput = {
   solr_query: '((work-titles:("scoping review" OR "evidence synthesis") OR keyword:("scoping review" OR "evidence synthesis") OR biography:("scoping review" OR "evidence synthesis") OR funding-titles:("scoping review" OR "evidence synthesis"))) AND current-institution-affiliation-name:"University of Examples" AND funding-titles:[* TO *] AND profile-last-modified-date:[2025-01-01T00:00:00Z TO NOW]',
   page: { offset: 0, count: people.length, rows: 25, total: 94, next: 25 },
   capped: false,
-  people: people.map(p => ({ ...p, screening: null })),
+  people: people.map(p => ({ ...p, screening: null, openalex: null })),
   screening: null,
+  source_asked: "orcid",
+  source: "orcid",
+  fallback: null,
+  openalex: null,
 };
 
 const screening = (matched: [number, number][], works: number, positions: CurrentPosition[], titles: string[]): PersonScreening => {
@@ -237,13 +241,13 @@ const screening = (matched: [number, number][], works: number, positions: Curren
 };
 
 const screenedPeople: ExpertPerson[] = [
-  { ...people[0], screening: screening([[2016, 1], [2018, 2], [2019, 3], [2020, 2], [2021, 4], [2022, 3], [2023, 6], [2024, 2], [2025, 3], [2026, 2]], 64,
+  { ...people[0], openalex: null, screening: screening([[2016, 1], [2018, 2], [2019, 3], [2020, 2], [2021, 4], [2022, 3], [2023, 6], [2024, 2], [2025, 3], [2026, 2]], 64,
     [{ organization: "University of Examples", department: "Health Sciences Library", role: "Evidence Synthesis Librarian", country: "US", start: "2019-08" }],
     ["Searching for qualitative evidence: a scoping review of methods", "Evidence synthesis services in academic libraries", "A scoping review of search filter validation"]) },
-  { ...people[3], screening: screening([[2021, 1], [2023, 3], [2024, 4], [2025, 2]], 23,
+  { ...people[3], openalex: null, screening: screening([[2021, 1], [2023, 3], [2024, 4], [2025, 2]], 23,
     [{ organization: "University of Examples", department: "Department of Preventive Medicine", role: "Associate Professor", country: "US", start: "2021" }, { organization: "Preview Data Laboratory", department: null, role: "Affiliate", country: "GB", start: null }],
     ["Placeholder outcomes in sample trials: a scoping review", "Evidence synthesis for made-up interventions"]) },
-  { ...people[4], screening: screening([[2022, 1]], 7, [], ["Mapping preview data: a scoping review"]) },
+  { ...people[4], openalex: null, screening: screening([[2022, 1]], 7, [], ["Mapping preview data: a scoping review"]) },
 ];
 
 const screenedExperts: ExpertsOutput = {
@@ -292,6 +296,41 @@ const snowballed: SnowballOutput = {
   },
 };
 
+const oaInst = (name: string, country: string, n: number) => ({ name, country, id: `https://openalex.org/I${4210000000 + n}`, ror: null });
+const rankedPeople: ExpertPerson[] = [people[0], people[3], people[1], people[4]].map((p, i) => ({
+  ...p,
+  screening: null,
+  openalex: {
+    id: `https://openalex.org/A${5000000000 + i}`,
+    matching_works: [44, 31, 22, 9][i],
+    works_count: [75, 94, 301, 23][i],
+    cited_by_count: [1474, 2516, 16408, 211][i],
+    h_index: [19, 20, 54, null][i],
+    institutions: [[oaInst("University of Examples", "US", 1)], [oaInst("University of Examples", "US", 1), oaInst("Examples Medicine", "US", 2)], [oaInst("University of Examples", "US", 1)], [oaInst("University of Examples", "US", 1)]][i],
+  },
+}));
+const rankedExperts: ExpertsOutput = {
+  ...experts,
+  synonyms: ["systematic review"],
+  has_funding: false,
+  active_since: null,
+  filters: [],
+  notes: ["OpenAlex has several organisations matching “University of Examples”; this search used University of Examples (United States). Give a ROR ID to choose another."],
+  page: { offset: 0, count: rankedPeople.length, rows: 25, total: 115, next: 25 },
+  people: rankedPeople,
+  source_asked: "openalex",
+  source: "openalex",
+  openalex: {
+    works_matched: 1613, authors_read: 200, kept: 118, unlinked: 3,
+    unlinked_named: [{ name: "Ivy Unlinked", matching_works: 7, url: "https://openalex.org/A5999999991" }, { name: "Jon Nolink", matching_works: 5, url: "https://openalex.org/A5999999992" }, { name: "Kay Absent", matching_works: 5, url: "https://openalex.org/A5999999993" }],
+    orcid_filtered: 0, institution: oaInst("University of Examples", "US", 1), excluded_institution: null, max_authors: 20,
+    excluded: [{ reason: "not at University of Examples now", count: 82 }],
+    filters: ["with matching works published since 2021", "at University of Examples now"],
+    cost_usd: 0.0022, key: false,
+    query_url: "https://api.openalex.org/works?filter=title_and_abstract.search%3A%22scoping+review%22+OR+%22systematic+review%22%2Cpublication_year%3A2021-&group_by=authorships.author.id&per_page=200",
+  },
+};
+
 const exported = (format: "ris" | "bibtex"): ExportOutput => {
   const file = exportFile(allWorks.slice(0, 6), format, true, [], record.orcid);
   return {
@@ -315,6 +354,11 @@ const PAGES: Record<string, { view: string; data: object }> = {
   },
   "experts-empty": { view: "find-experts", data: { ...experts, page: { offset: 0, count: 0, rows: 25, total: 0, next: null }, people: [] } satisfies ExpertsOutput },
   "experts-screened": { view: "find-experts", data: screenedExperts },
+  "experts-openalex": { view: "find-experts", data: rankedExperts },
+  "experts-fallback": {
+    view: "find-experts",
+    data: { ...screenedExperts, source_asked: "openalex", fallback: "OpenAlex's daily budget is spent for this IP address (a free OPENALEX_API_KEY gives $1 a day of its own)." } satisfies ExpertsOutput,
+  },
   snowball: { view: "snowball", data: snowballed },
   "snowball-topic": {
     view: "snowball",

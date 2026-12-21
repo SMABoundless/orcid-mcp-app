@@ -1,4 +1,4 @@
-import type { ExpertPerson, ExpertsOutput, PersonScreening, ScreeningSummary } from "../../../server/output-types";
+import type { ExpertPerson, ExpertsOutput, OpenAlexAuthorOutput, OpenAlexSummary, PersonScreening, ScreeningSummary } from "../../../server/output-types";
 import type { ShellContext } from "./AppShell";
 import { PeopleResults } from "./PeopleList";
 import { formatNumber } from "../utils/format";
@@ -116,6 +116,51 @@ function ScreeningDetail({ screening: s, summary }: { screening: PersonScreening
   );
 }
 
+/** What OpenAlex says about a person: matching works, h-index, citations, where they publish now */
+function OpenAlexDetail({ author: a }: { author: OpenAlexAuthorOutput }) {
+  return (
+    <div class="screening">
+      <p class="card-meta">
+        <strong>{formatNumber(a.matching_works)}</strong> matching work{a.matching_works === 1 ? "" : "s"} of {formatNumber(a.works_count)}
+        {a.h_index != null && <> · h-index {a.h_index}</>}
+        {" "}· {formatNumber(a.cited_by_count)} citations
+      </p>
+      {a.institutions.length > 0 && (
+        <ul class="positions">
+          {a.institutions.slice(0, 3).map((i) => (
+            <li key={i.id}>
+              <span class="muted">Publishing now at:</span> {i.name}
+              {i.country && <span class="muted"> · {countryName(i.country)}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <a class="text-link oa-profile" href={a.id} target="_blank" rel="noopener noreferrer">OpenAlex profile</a>
+    </div>
+  );
+}
+
+/** How OpenAlex ranked the list, said once above it */
+function OpenAlexNote({ o }: { o: OpenAlexSummary }) {
+  return (
+    <>
+      <p class="results-subtitle">
+        Ranked by OpenAlex: {formatNumber(o.works_matched)} works with the topic in the title or abstract (none with more than {formatNumber(o.max_authors)} authors); read the {formatNumber(o.authors_read)} authors with most matching works
+      </p>
+      {o.filters.length > 0 && <p class="results-subtitle">Only people {o.filters.join(" · ")}</p>}
+      {o.excluded.length > 0 && <p class="results-subtitle">Left out: {o.excluded.map((e) => `${formatNumber(e.count)} ${e.reason}`).join("; ")}</p>}
+      {(o.unlinked > 0 || o.orcid_filtered > 0) && (
+        <p class="results-subtitle">
+          {o.unlinked > 0 && <>Not listed for want of an ORCID iD: {formatNumber(o.unlinked)} ({o.unlinked_named.map((u) => u.name).join(", ")}{o.unlinked > o.unlinked_named.length && ", …"})</>}
+          {o.unlinked > 0 && o.orcid_filtered > 0 && "; "}
+          {o.orcid_filtered > 0 && <>left out by ORCID's filters: {formatNumber(o.orcid_filtered)}</>}
+        </p>
+      )}
+      <p class="results-subtitle muted">OpenAlex charged ${o.cost_usd.toFixed(4)} {o.key ? "from the app's key" : "from the free daily budget"}.</p>
+    </>
+  );
+}
+
 /** How the candidates were screened, said once above the list */
 function ScreeningNote({ s, recent }: { s: ScreeningSummary; recent: boolean }) {
   return (
@@ -143,36 +188,42 @@ export function ExpertsList({ data, ctx }: { data: ExpertsOutput; ctx: ShellCont
   const searchedText = searched.length > 1 ? `${searched.slice(0, -1).join(", ")} and ${searched.at(-1)}` : searched[0];
   const recent = data.sort === "recently_updated";
   const s = data.screening;
+  const o = data.openalex;
   return (
     <PeopleResults<ExpertPerson>
       page={data.page}
       capped={data.capped}
       people={data.people}
-      solrQuery={data.solr_query}
+      solrQuery={o ? o.query_url : data.solr_query}
+      queryLabel={o ? "The ranking request sent to OpenAlex" : undefined}
       ctx={ctx}
       subtitle={
         <>
           Topic: {quoted([data.topic, ...data.synonyms])}
           {data.also_require.length > 0 && <>, with {data.also_require.map((t) => `“${t}”`).join(" and ")}</>}
-          {" "}· in {searchedText}
+          {" "}· in {o ? "titles and abstracts, in OpenAlex" : searchedText}
         </>
       }
       notice={
         <>
           {data.filters.length > 0 && <p class="results-subtitle">Only people {data.filters.join(" · ")}</p>}
           {data.notes.map((n) => <div key={n} class="notice" role="note">{n}</div>)}
+          {data.fallback && <div class="notice" role="note">OpenAlex was asked for but could not be used: {data.fallback} Ranked instead by reading ORCID records.</div>}
+          {o && <OpenAlexNote o={o} />}
           {s && <ScreeningNote s={s} recent={recent} />}
           {data.people.length > 0 && (
             <p class="results-subtitle">
-              {s
+              {o
+                ? <>Most matching works first, as OpenAlex counts them. OpenAlex builds its author profiles automatically and sometimes merges or splits people: open the profile before relying on a count.</>
+                : s
                 ? <>{ORDER[s.rank_by]}. Matching works are those whose titles hold the topic or a synonym{rangeText(s) && <>; the bars show them by year, dark {rangeText(s)}, pale outside</>}. Current positions are employments with no end date.</>
                 : <>{recent ? "Most recently updated first" : "In ORCID's relevance order"}, not ranked by how much each person has published on the topic. Open someone's works to judge.</>}
             </p>
           )}
         </>
       }
-      empty={s ? `None of the ${formatNumber(s.screened)} candidates read passed the screening.` : undefined}
-      extra={s ? (p) => (p.screening ? <ScreeningDetail screening={p.screening} summary={s} /> : null) : undefined}
+      empty={o ? "OpenAlex found no one with an ORCID iD within these limits." : s ? `None of the ${formatNumber(s.screened)} candidates read passed the screening.` : undefined}
+      extra={o ? (p) => (p.openalex ? <OpenAlexDetail author={p.openalex} /> : null) : s ? (p) => (p.screening ? <ScreeningDetail screening={p.screening} summary={s} /> : null) : undefined}
     />
   );
 }

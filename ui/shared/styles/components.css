@@ -443,3 +443,4 @@ a.badge:hover { text-decoration: none; filter: brightness(0.97); }
 .network-caption { font-size: 0.75rem; line-height: 1.125rem; color: var(--oa-text-secondary); margin-top: 6px; }
 .network-pick { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--oa-border-subtle); font-size: 0.8125rem; }
 .snowball-on { margin-top: 6px; }
+.oa-profile { display: inline-block; margin-top: 4px; font-size: 0.8125rem; }

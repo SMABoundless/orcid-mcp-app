@@ -79,6 +79,24 @@ test("a snowball from ORCID's example record finds no one, and from a real coaut
   assert.equal(s.network.nodes[0].orcid, seed);
 });
 
+test("OpenAlex ranks a topic's authors at an institution, and ORCID supplies their profiles", async () => {
+  const r = await call<ExpertsOutput>("orcid_find_experts", { topic: "scoping review", synonyms: ["systematic review"], institution: "https://ror.org/000e0be47", published_since: 2021, source: "openalex", count: 10 });
+  if (r.fallback) {
+    // OpenAlex's shared free budget can be spent by others on the same network: the fallback is then the right answer
+    assert.equal(r.source, "orcid");
+    return;
+  }
+  const o = r.openalex!;
+  assert.equal(r.source, "openalex");
+  assert.ok(o.works_matched > 100 && o.authors_read > 50);
+  assert.equal(o.institution?.ror, "https://ror.org/000e0be47");
+  assert.ok(r.people.length > 0 && r.people.every(p => p.openalex && p.openalex.institutions.length > 0));
+  const counts = r.people.map(p => p.openalex!.matching_works);
+  assert.deepEqual(counts, [...counts].sort((a, b) => b - a), "most matching works first");
+  assert.ok(o.cost_usd > 0 && o.cost_usd < 0.01, "a search costs a fraction of a cent");
+  assert.ok(!o.query_url.includes("api_key"), "the request shown carries no key");
+});
+
 test("an iD typed into a name search finds that record", async () => {
   const d = await call<SearchOutput>("orcid_search", { query: `https://orcid.org/${CARBERRY}` });
   assert.deepEqual(d.people.map(p => p.orcid), [CARBERRY]);

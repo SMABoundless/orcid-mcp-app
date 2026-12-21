@@ -7,6 +7,7 @@ import { MCP_AUTH_TOKEN, isAuthorized } from "./auth.js";
 import { SERVER_NAME } from "./constants.js";
 import { describeFullTextConfig, fullTextConfig } from "./services/full-text.js";
 import { describeCredentials } from "./services/client.js";
+import { describeOpenAlex } from "./services/openalex.js";
 import { viewSettings } from "./services/view-settings.js";
 
 // ============================================
@@ -86,6 +87,7 @@ const transport = process.env.TRANSPORT || "stdio";
 
 // Credentials are optional: ORCID's Public API answers without them
 console.error(describeCredentials());
+console.error(describeOpenAlex());
 
 // Where "Full text" links go. A setting that cannot be used is ignored, and said so here.
 const fullText = fullTextConfig();

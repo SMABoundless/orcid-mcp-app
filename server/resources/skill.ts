@@ -7,7 +7,7 @@ export const SKILL_URI = "skill://orcid-guide/SKILL.md";
 /** Read by every client on connecting: short, as it costs context in every conversation. */
 export const INSTRUCTIONS = `ORCID is the registry of researcher identifiers: each person has one iD (0000-0002-1825-0097) and a record they control, holding names, biography, employment and education, works, funding and peer reviews. A record shows only what its owner, or a service acting for them, added and made public, so records range from complete to empty: an empty section means "not shown", never "none".
 Find a person: orcid_search (by name; affiliation= narrows to an organisation by name or ROR ID, which is how to tell namesakes apart; search_type affiliation, keyword, doi or advanced for other searches).
-Find people who work on a topic: orcid_find_experts (work titles, keywords, biography, grant titles; filters by institution, funding, journal reviewed for, recent activity). Its order is ORCID's relevance, not output; rank_by matching_works, publication years, country, department or role read the top candidates' records (10-15 s for 100) to count matching works and filter.
+Find people who work on a topic: orcid_find_experts (work titles, keywords, biography, grant titles; filters by institution, funding, journal reviewed for, recent activity). Its order is ORCID's relevance, not output; rank_by matching_works, publication years, country, department or role read the top candidates' records (10-15 s for 100) to count matching works and filter. source openalex ranks by matching works in OpenAlex titles and abstracts instead (h-index, citations; ORCID fallback).
 Grow from one person: orcid_snowball (everyone who shares their works, by DOI and contributor iD, most shared first, with a network; limit to a topic or years; snowball on from anyone found).
 One person, by iD: orcid_read_record (profile, with dated employment and education), orcid_read_works (works, with contributors and abstracts; filters by year and type), orcid_read_funding (grants).
 Files: orcid_export_ris, orcid_export_bibtex (the works last listed, or named by put-code, or a whole record).
@@ -72,6 +72,16 @@ ORCID's search cannot filter by publication year, country, department or job tit
 - rank_by: matching_works (most first, in the years asked for) or recent_matching_works (this year and the four before).
 
 A matching work is one whose title holds the topic or a synonym. Each person comes back with their counts, matching works by year, latest matching titles and current positions; the reply says how many candidates were read and why the others were left out. When there are more candidates than screen_limit, only the first are read: say so, and narrow the search (an institution) to cover everyone. Changing screening filters or paging within 10 minutes reuses the records already read, so try several filters on one search freely.
+
+### Ranking by OpenAlex
+
+source openalex asks OpenAlex to rank instead: it finds works with the topic in the title or abstract, counts each author's matching works, and keeps the 200 authors with most who fit the institution (current, past or any; a medical school counts as its university), countries, years and min_matching_works. ORCID then gives the profiles of those with an iD and applies has_funding, reviews_for and active_since. Prefer it for "who has published most on X", or when ORCID screening would read only a fraction of the candidates.
+
+- Works with more than max_authors authors (default 20) are left out, or a consortium paper floods the list with outside coauthors.
+- No * endings (OpenAlex matches word forms itself); departments and roles need source orcid.
+- About $0.001-0.002 a search from OpenAlex's daily budget ($0.10 without a key, $1 with OPENALEX_API_KEY). The reply says what it cost.
+- If OpenAlex is off, out of budget or unreachable, the tool screens ORCID records instead and says why: tell the user.
+- OpenAlex's author profiles are built automatically and can merge or split people; prefer the ORCID record where they disagree.
 
 ## Snowballing from a researcher
 

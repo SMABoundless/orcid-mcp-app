@@ -1,5 +1,5 @@
 export const SERVER_NAME = "orcid-mcp-app";
-export const SERVER_VERSION = "0.4.0";
+export const SERVER_VERSION = "0.5.0";
 
 /** ORCID's Public API. It answers without credentials; with them it allows more reads a day. */
 export const API_URL = "https://pub.orcid.org/v3.0";
@@ -198,3 +198,17 @@ export const SHARED_TITLES = 5;
 /** Snowballs kept, and for how long, so paging does not search again */
 export const SNOWBALL_CACHE_SIZE = 4;
 export const SNOWBALL_CACHE_MS = 10 * 60 * 1000;
+
+/** Where a topic search's candidates come from: ORCID's own search, or OpenAlex's ranking of authors by matching works */
+export const EXPERT_SOURCES = ["orcid", "openalex"] as const;
+
+export const OPENALEX_URL = "https://api.openalex.org";
+export const OPENALEX_TIMEOUT_MS = 30_000;
+/** Authors OpenAlex ranks for one search, and reads in two requests of 100 */
+export const OPENALEX_AUTHORS = 200;
+export const OPENALEX_AUTHOR_BATCH = 100;
+/** Works with more authors than this are left out by default: a consortium paper would fill the ranking with its outside coauthors */
+export const OPENALEX_DEFAULT_AUTHORS = 20;
+export const OPENALEX_MAX_AUTHORS = 500;
+/** Authors without an ORCID iD named in a reply, at most */
+export const OPENALEX_UNLINKED_NAMED = 5;

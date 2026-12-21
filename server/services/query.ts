@@ -52,6 +52,13 @@ export function affiliationQuery(value: string): string {
   return organizationIdQuery(value) ?? `affiliation-org-name:${phrase(value.trim())}`;
 }
 
+/** The nine characters of a ROR ID (000e0be47), from the ID or its address, or null when the value is neither. */
+export function readRor(value: string): string | null {
+  const v = value.trim();
+  const ror = v.match(ROR)?.[1] ?? (ROR_BARE.test(v) ? v : null);
+  return ror ? ror.toLowerCase() : null;
+}
+
 /** An organisation by its ROR or GRID identifier, or null when what was given is a name. */
 export function organizationIdQuery(value: string): string | null {
   const v = value.trim();
@@ -144,7 +151,12 @@ export interface ExpertQueryInput {
 }
 
 export type BuiltExpertQuery =
-  | { solr: string; filters: string[]; notes: string[]; reviews_for: string | null; active_since: string | null; problem: null }
+  | {
+    solr: string; filters: string[]; notes: string[]; reviews_for: string | null; active_since: string | null;
+    /** The parts for grants, peer reviews and recent change, which only ORCID can apply, with their reader's words */
+    orcid_only: string[]; orcid_only_filters: string[];
+    problem: null;
+  }
   | { problem: string };
 
 /** The words or phrases looked for in each chosen part of a record, any of them matching. */
@@ -194,26 +206,30 @@ export function buildExpertQuery(input: ExpertQueryInput, today: Date = new Date
     filters.push(`never at ${not}`);
   }
 
-  if (input.has_funding) {
-    parts.push("funding-titles:[* TO *]");
-    filters.push("with grants on their record");
-  }
+  const orcidOnly: string[] = [];
+  const orcidOnlyFilters: string[] = [];
+  const only = (part: string, words: string) => {
+    parts.push(part);
+    filters.push(words);
+    orcidOnly.push(part);
+    orcidOnlyFilters.push(words);
+  };
+
+  if (input.has_funding) only("funding-titles:[* TO *]", "with grants on their record");
 
   let reviewsFor: string | null = null;
   if (input.reviews_for?.trim()) {
     reviewsFor = readIssn(input.reviews_for);
     if (!reviewsFor) return { problem: `"${input.reviews_for.trim()}" is not an ISSN. An ISSN is eight characters, such as 2046-4053, the last a check digit that may be X.` };
-    parts.push(`peer-review-group-id:"issn:${reviewsFor}"`);
-    filters.push(`reviewing for the journal with ISSN ${reviewsFor}`);
+    only(`peer-review-group-id:"issn:${reviewsFor}"`, `reviewing for the journal with ISSN ${reviewsFor}`);
   }
 
   let since: string | null = null;
   if (input.active_since?.trim()) {
     since = readDay(input.active_since, today);
     if (!since) return { problem: `"${input.active_since.trim()}" is not a past date. Give a year (2025), a month (2025-06) or a day (2025-06-30).` };
-    parts.push(`profile-last-modified-date:[${since}T00:00:00Z TO NOW]`);
-    filters.push(`whose record changed since ${since}`);
+    only(`profile-last-modified-date:[${since}T00:00:00Z TO NOW]`, `whose record changed since ${since}`);
   }
 
-  return { solr: parts.join(" AND ").replace(/ AND NOT /g, " NOT "), filters, notes, reviews_for: reviewsFor, active_since: since, problem: null };
+  return { solr: parts.join(" AND ").replace(/ AND NOT /g, " NOT "), filters, notes, reviews_for: reviewsFor, active_since: since, orcid_only: orcidOnly, orcid_only_filters: orcidOnlyFilters, problem: null };
 }
