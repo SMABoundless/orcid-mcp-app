@@ -64,10 +64,29 @@ function snowballSummary(d: SnowballOutput): ViewSummary {
   return { title, facts: present([count(d.page.total, "person", "people"), checked, shownRange(d.page)]), alerts: d.deprecated_id ? [RETIRED] : [] };
 }
 
-/** Where someone works now: the first employment with no end date. */
+/**
+ * Where someone mainly works now, among the employments with no end date: the
+ * organisation holding most of them, then the one held longest. A council seat
+ * or visiting post that began last year should not stand for a 40-year chair.
+ */
 export function currentEmployer(d: Pick<RecordOutput, "sections">): string | null {
-  const jobs = d.sections.find((s) => s.kind === "employment")?.items ?? [];
-  return jobs.find((j) => j.end === null)?.organization.name ?? null;
+  const jobs = (d.sections.find((s) => s.kind === "employment")?.items ?? []).filter((j) => j.end === null);
+  const byOrg = new Map<string, { name: string; count: number; since: string | null }>();
+  for (const j of jobs) {
+    const key = j.organization.name.trim().toLowerCase();
+    const seen = byOrg.get(key);
+    if (!seen) byOrg.set(key, { name: j.organization.name, count: 1, since: j.start });
+    else {
+      seen.count += 1;
+      if (j.start !== null && (seen.since === null || j.start < seen.since)) seen.since = j.start;
+    }
+  }
+  let best: { name: string; count: number; since: string | null } | null = null;
+  for (const o of byOrg.values()) {
+    if (!best || o.count > best.count) best = o;
+    else if (o.count === best.count && o.since !== null && (best.since === null || o.since < best.since)) best = o;
+  }
+  return best?.name ?? null;
 }
 
 function record(d: RecordOutput): ViewSummary {

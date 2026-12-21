@@ -197,6 +197,16 @@ test("a record becomes a profile: names, sections in order, counts", () => {
   assert.equal(currentEmployer(r), "Example University");
 });
 
+test("the current employer is the organisation with most current posts, then the longest held", () => {
+  const job = (name: string, start: string | null, end: string | null = null) => ({ organization: { name }, start, end });
+  const rec = (items: ReturnType<typeof job>[]) => ({ sections: [{ kind: "employment", items }] }) as unknown as Parameters<typeof currentEmployer>[0];
+  // ORCID lists the newest first: a council seat from 2024 above a chair held since 1980
+  assert.equal(currentEmployer(rec([job("Town Council", "2024"), job("Visiting College", "2023"), job("Example University", "2023"), job("Example University", "2008"), job("Example University", "1980"), job("Old Institute", "1975", "1979")])), "Example University");
+  assert.equal(currentEmployer(rec([job("New Lab", "2025-01"), job("Example University", "1999-09")])), "Example University", "one post each: the one held longest");
+  assert.equal(currentEmployer(rec([job("Undated Lab", null), job("Example University", "2010")])), "Example University", "a dated post beats an undated one");
+  assert.equal(currentEmployer(rec([job("Old Institute", "1975", "1979")])), null, "no current post");
+});
+
 test("a record that makes nothing public is still a record", () => {
   const raw = record(ID, { given: null, family: null });
   const r = toRecord({ orcid: ID, deprecatedId: null, raw });
