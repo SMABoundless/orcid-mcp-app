@@ -367,3 +367,74 @@ export interface ExportOutput {
   orcid: string | null;
   exported_at: string;
 }
+
+// ---------- Snowball ----------
+
+/** A work the seed shares with someone */
+export interface SharedWork {
+  title: string;
+  year: number | null;
+  doi: string | null;
+  url: string | null;
+}
+
+/** How someone was found: they list one of the seed's DOIs on their own record, or the seed's work names them as a contributor with their iD */
+export type FoundBy = "doi" | "contributors";
+
+export interface SnowballPerson extends PersonOutput {
+  /** Works of the seed's that this person shares */
+  shared: number;
+  /** The most recent year of a shared work */
+  last_year: number | null;
+  found_by: FoundBy[];
+  /** The most recent shared works */
+  shared_works: SharedWork[];
+}
+
+export interface NetworkNode {
+  orcid: string;
+  name: string;
+  /** Works shared with the seed; the seed's own node has its works checked */
+  shared: number;
+  seed: boolean;
+}
+
+export interface NetworkLink {
+  source: string;
+  target: string;
+  /** Works the two share among those checked */
+  weight: number;
+}
+
+export interface SnowballOutput {
+  seed: { orcid: string; name: string; url: string };
+  /** The iD asked for, when it is a retired duplicate ORCID points on from */
+  deprecated_id: string | null;
+  /** Only the seed's works whose titles hold these words or phrases */
+  topic: string | null;
+  synonyms: string[];
+  published_since: number | null;
+  published_until: number | null;
+  max_works: number;
+  max_team: number;
+  min_shared: number;
+  /** The limits as a reader would say them */
+  filters: string[];
+  /** Works on the seed's record */
+  works_total: number;
+  /** Works that pass the topic and year limits */
+  works_eligible: number;
+  /** Works checked: the newest eligible ones, up to max_works */
+  works_checked: number;
+  /** Checked works with a DOI, each searched for */
+  dois_searched: number;
+  /** Checked works whose contributor lists name people by iD */
+  works_with_ids: number;
+  /** Works left out for having more people on ORCID than max_team */
+  large_teams: SharedWork[];
+  /** Searches that failed */
+  failed: number;
+  page: OffsetPage;
+  people: SnowballPerson[];
+  network: { nodes: NetworkNode[]; links: NetworkLink[] };
+}

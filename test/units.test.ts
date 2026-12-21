@@ -10,12 +10,13 @@ import { checkCharacter, InputError, looksLikeOrcid, normalizeDoi, readOrcid } f
 import { toPerson } from "../server/services/people.js";
 import { affiliationQuery, buildExpertQuery, buildQuery, escapeWord, nameQuery, nameWords, phrase, readDay, readIssn, topicTerm, type ExpertQueryInput } from "../server/services/query.js";
 import { affiliationSections, displayName, primaryOf, toRecord } from "../server/services/records.js";
+import { eligibleWorks, network, type Snowball } from "../server/services/snowball.js";
 import { countryName, currentPositions, readCountry, screenActivities, screenProblem, titleMatcher } from "../server/services/screen.js";
 import { cut, paragraphs, plainText } from "../server/services/text.js";
 import {
   bibtexFields, bibtexNames, filterWords, filterWorks, forList, pageOf, sortWorks, summaryWorks, toWork, typeCounts, typeLabel, untex, yearSpan, type WorkRecord,
 } from "../server/services/works.js";
-import type { ExpertsOutput, ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../server/output-types.js";
+import type { SnowballOutput, SnowballPerson, ExpertsOutput, ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../server/output-types.js";
 import { contributorsText, monthYear, pageRange, period, sourceText } from "../ui/shared/utils/format.js";
 import { currentEmployer, shownRange, summarize } from "../ui/shared/utils/summary.js";
 import { found, fullWork, fundingGroup, record, workGroup, workSummary } from "./helpers/harness.js";
@@ -749,6 +750,7 @@ test("a country is read from its code, its English name or a common other name",
 });
 
 const activities = (spec: Parameters<typeof record>[1]) => record("0000-0002-1825-0097", spec)["activities-summary"];
+const summaryWorksOf = (works: Parameters<typeof workSummary>[0][]) => summaryWorks(record("0000-0002-1825-0097", { works: works.map(w => workGroup(workSummary(w))) }));
 
 test("current positions are employments with no end, or an end still to come", () => {
   const today = new Date("2026-12-20T12:00:00Z");
@@ -792,4 +794,44 @@ test("screening that cannot be done as asked says why", () => {
   assert.match(screenProblem({ published_since: 1850 }, today) ?? "", /1850 is not a year/);
   assert.match(screenProblem({ published_until: 2030 }, today) ?? "", /2030 is not a year/);
   assert.match(screenProblem({ countries: ["Atlantis", "US"] }, today) ?? "", /Not a country this app knows: "Atlantis"/);
+});
+
+// ---------- Snowball ----------
+
+test("a snowball checks the seed's works on the topic and in the years asked for, newest first", () => {
+  const works = summaryWorksOf([
+    { code: 1, title: "A scoping review of examples", date: "2019" },
+    { code: 2, title: "Scoping reviews in practice", date: "2024" },
+    { code: 3, title: "Unrelated methods", date: "2023" },
+    { code: 4, title: "A scoping review, undated", date: null },
+  ]);
+  assert.deepEqual(eligibleWorks(works, {}).map(w => w.put_code), ["2", "3", "1", "4"], "every work, newest first, the undated last");
+  assert.deepEqual(eligibleWorks(works, { topic: "scoping review" }).map(w => w.put_code), ["2", "1", "4"]);
+  assert.deepEqual(eligibleWorks(works, { topic: "scoping review", published_since: 2020 }).map(w => w.put_code), ["2"], "an undated work is in no range");
+  assert.deepEqual(eligibleWorks(works, { topic: "methods", synonyms: ["practice"] }).map(w => w.put_code), ["2", "3"]);
+});
+
+test("the network links the seed to the people sharing most, and links people who share a work", () => {
+  const person = (orcid: string, shared: number): SnowballPerson => ({
+    orcid, url: "", name: orcid, given: null, family: null, credit_name: null, other_names: [], institutions: [], emails: [], shared, last_year: 2024, found_by: ["doi"], shared_works: [],
+  });
+  const people = Array.from({ length: 32 }, (_, i) => person(`p${String(i).padStart(2, "0")}`, 40 - i));
+  const s = {
+    seed: { orcid: "seed", name: "Seed", url: "" }, works_checked: 50,
+    teams: new Map([["1", new Set(["p00", "p01", "p31"])], ["2", new Set(["p00", "p01"])], ["3", new Set(["p02"])]]),
+  } as unknown as Snowball;
+  const n = network(s, people);
+  assert.equal(n.nodes.length, 31, "the seed and the 30 sharing most");
+  assert.deepEqual(n.nodes[0], { orcid: "seed", name: "Seed", shared: 50, seed: true });
+  assert.equal(n.links.filter(l => l.source === "seed").length, 30);
+  assert.deepEqual(n.links.filter(l => l.source !== "seed"), [{ source: "p00", target: "p01", weight: 2 }], "two shared works make a weight of 2; someone outside the 30 has no link");
+});
+
+test("a folded snowball says whose it is, the people found and the works checked", () => {
+  const d = {
+    seed: { orcid: "0000-0002-1825-0097", name: "Ada Example", url: "" }, deprecated_id: null, topic: "scoping review", works_checked: 37,
+    page: { offset: 0, count: 25, rows: 25, total: 75, next: 25 },
+  } as unknown as SnowballOutput;
+  assert.deepEqual(summarize("orcid_snowball", d), { title: "Snowball: Ada Example · scoping review", facts: ["75 people", "37 works checked", "showing 1–25"], alerts: [] });
+  assert.deepEqual(summarize("orcid_snowball", { ...d, page: { offset: 0, count: 0, rows: 25, total: 0, next: null } }).alerts, [{ tone: "warn", text: "Nothing found" }]);
 });

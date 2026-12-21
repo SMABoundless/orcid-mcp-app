@@ -8,6 +8,7 @@ export const SKILL_URI = "skill://orcid-guide/SKILL.md";
 export const INSTRUCTIONS = `ORCID is the registry of researcher identifiers: each person has one iD (0000-0002-1825-0097) and a record they control, holding names, biography, employment and education, works, funding and peer reviews. A record shows only what its owner, or a service acting for them, added and made public, so records range from complete to empty: an empty section means "not shown", never "none".
 Find a person: orcid_search (by name; affiliation= narrows to an organisation by name or ROR ID, which is how to tell namesakes apart; search_type affiliation, keyword, doi or advanced for other searches).
 Find people who work on a topic: orcid_find_experts (work titles, keywords, biography, grant titles; filters by institution, funding, journal reviewed for, recent activity). Its order is ORCID's relevance, not output; rank_by matching_works, publication years, country, department or role read the top candidates' records (10-15 s for 100) to count matching works and filter.
+Grow from one person: orcid_snowball (everyone who shares their works, by DOI and contributor iD, most shared first, with a network; limit to a topic or years; snowball on from anyone found).
 One person, by iD: orcid_read_record (profile, with dated employment and education), orcid_read_works (works, with contributors and abstracts; filters by year and type), orcid_read_funding (grants).
 Files: orcid_export_ris, orcid_export_bibtex (the works last listed, or named by put-code, or a whole record).
 Confirm you have the right person before reporting their works: compare organisations and field, since many people share a name. Say what a record does not show when it matters. The fuller guide is the resource ${SKILL_URI}.`;
@@ -32,6 +33,7 @@ ORCID gives each researcher a persistent identifier, the ORCID iD, and a record 
 | Tell namesakes apart | orcid_search with affiliation (an organisation's name or ROR ID) |
 | Everyone at an organisation | orcid_search, search_type affiliation; a ROR ID is exact, a name matches the phrase |
 | People who work on a topic, optionally at one institution | orcid_find_experts |
+| The people someone works with, or more experts like a known one | orcid_snowball |
 | People who describe themselves with a keyword | orcid_search, search_type keyword (few people add keywords: orcid_find_experts finds far more) |
 | Who lists a DOI among their works | orcid_search, search_type doi |
 | Anything else ORCID's search can do | orcid_search, search_type advanced |
@@ -70,6 +72,16 @@ ORCID's search cannot filter by publication year, country, department or job tit
 - rank_by: matching_works (most first, in the years asked for) or recent_matching_works (this year and the four before).
 
 A matching work is one whose title holds the topic or a synonym. Each person comes back with their counts, matching works by year, latest matching titles and current positions; the reply says how many candidates were read and why the others were left out. When there are more candidates than screen_limit, only the first are read: say so, and narrow the search (an institution) to cover everyone. Changing screening filters or paging within 10 minutes reuses the records already read, so try several filters on one search freely.
+
+## Snowballing from a researcher
+
+orcid_snowball starts from one person (the seed). Each of the seed's works with a DOI is one search for everyone who lists that DOI; the seed's full works add anyone named as a contributor with an iD. Six searches run at once: 50 works take about 5 seconds.
+
+- topic and synonyms keep to the seed's works whose titles hold them; published_since / published_until to some years. Use these to snowball within one subject.
+- max_works (default 50, at most 200) caps the works checked, newest first. max_team (default 50) leaves out works with more people on ORCID than that, which the reply names; raise it for fields with large teams.
+- Results are most shared works first. Two people linked in the network share a work with each other as well as with the seed.
+- To grow a list, snowball again from the people sharing most, or from a researcher orcid_find_experts found. Paging within 10 minutes reuses the searches.
+- Counts are a floor: coauthors without an iD, or who do not list the work, are missed.
 
 ## Advanced search
 

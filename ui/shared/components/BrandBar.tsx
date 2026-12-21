@@ -4,6 +4,7 @@ export type Category = "works" | "authors" | "institutions" | "sources" | "topic
 const CATEGORY_OF_TOOL: Record<string, { category: Category; label: string }> = {
   orcid_search: { category: "authors", label: "Researchers" },
   orcid_find_experts: { category: "authors", label: "Experts" },
+  orcid_snowball: { category: "authors", label: "Snowball" },
   orcid_read_record: { category: "authors", label: "Researcher" },
   orcid_read_works: { category: "works", label: "Works" },
   orcid_read_funding: { category: "funders", label: "Funding" },

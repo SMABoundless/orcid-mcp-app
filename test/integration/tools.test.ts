@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EXPORT_MAX_WORKS } from "../../server/constants.js";
-import type { ExpertsOutput, ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
+import type { SnowballOutput, ExpertsOutput, ExportOutput, FundingListOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
 import { SKILL_URI } from "../../server/resources/skill.js";
 import { UI_FILES } from "../../server/resources/ui-resources.js";
 import { SUMMARIZED_TOOLS } from "../../ui/shared/utils/summary.js";
@@ -12,7 +12,7 @@ import {
   type Call, type Harness, type Route,
 } from "../helpers/harness.js";
 
-const TOOLS = ["orcid_search", "orcid_find_experts", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex"];
+const TOOLS = ["orcid_search", "orcid_find_experts", "orcid_snowball", "orcid_read_record", "orcid_read_works", "orcid_read_funding", "orcid_export_ris", "orcid_export_bibtex"];
 const ID = "0000-0002-1825-0097";
 const OTHER = "0000-0002-1694-233X";
 
@@ -38,7 +38,7 @@ const anyBulk = (id: string, make: (code: number) => Parameters<typeof fullWork>
 
 // ---------- What the server offers ----------
 
-test("the seven tools are listed, read-only, described, each with its own view; the guide is a resource", async () => {
+test("the eight tools are listed, read-only, described, each with its own view; the guide is a resource", async () => {
   await run([], async ({ client }) => {
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map(t => t.name).sort(), [...TOOLS].sort());
@@ -312,6 +312,78 @@ test("screening that cannot be done never reaches ORCID; without screening, noth
     assert.equal(calls.length, 1, "one search, no records");
     assert.equal(data<ExpertsOutput>(plain).screening, null);
     assert.equal(data<ExpertsOutput>(plain).people[0].screening, null);
+  });
+});
+
+// ---------- Snowball ----------
+
+const FOURTH = "0000-0003-0000-002X";
+const SNOW_WORKS = [
+  { code: 1, title: "A scoping review of examples", date: "2024", doi: "10.5555/one" },
+  { code: 2, title: "Scoping reviews in practice", date: "2022", doi: "10.5555/two" },
+  { code: 3, title: "Unrelated methods", date: "2019", doi: "10.5555/three" },
+  { code: 4, title: "A consortium study", date: "2023", doi: "10.5555/big" },
+  { code: 5, title: "A scoping review without a DOI", date: "2021", doi: null },
+];
+const CONTRIBUTORS: Record<number, [string, string, string][]> = {
+  1: [["Bea Sample", "author", OTHER]],
+  5: [["Dee Fourth", "author", FOURTH], ["Ada Example", "author", ID]],
+};
+const doiSearch = (doi: string) => api("/expanded-search/", { q: `digital-object-ids:"${doi}"` });
+
+const snowballRoutes = (): Route[] => [
+  { name: "seed", match: api(`/${ID}/record`), reply: record(ID, { works: SNOW_WORKS.map(w => workGroup(workSummary(w))) }) },
+  anyBulk(ID, code => ({ ...SNOW_WORKS.find(w => w.code === code)!, contributors: CONTRIBUTORS[code] ?? [] })),
+  { name: "one", match: doiSearch("10.5555/one"), reply: results([found(ID, "Ada", "Example"), found(OTHER, "Bea", "Sample", { "institution-name": ["Mockford College"] }), found(THIRD, "Cy", "Third")]) },
+  { name: "two", match: doiSearch("10.5555/two"), reply: results([found(OTHER, "Bea", "Sample", { "institution-name": ["Mockford College"] })]) },
+  { name: "three", match: doiSearch("10.5555/three"), reply: results([found(THIRD, "Cy", "Third")]) },
+  { name: "big", match: doiSearch("10.5555/big"), reply: results([found(THIRD, "Cy", "Third")], 120) },
+  { name: "names", match: api("/expanded-search/", { q: `orcid:("${FOURTH}")` }), reply: results([found(FOURTH, "Dee", "Fourth", { "institution-name": ["Institute of Placeholders"] })]) },
+];
+
+test("a snowball finds who shares the seed's works, by DOI and by contributor iD, and leaves out large teams", async () => {
+  await run(snowballRoutes(), async ({ client, calls, unmatched }) => {
+    const result = await client.callTool({ name: "orcid_snowball", arguments: { orcid_id: ID } });
+    const text = textOf(result);
+    assert.notEqual(result.isError, true, text);
+    assert.deepEqual(unmatched, []);
+    assert.match(text, /^ORCID snowball from Ada Example \(0000-0002-1825-0097\): 3 people share works with them; showing 1–3, most shared works first\./);
+    assert.ok(text.includes("Works checked: 5 of 5 on the record, newest first; 4 with a DOI searched; 2 with contributors named by iD."));
+    assert.ok(text.includes("Left out as large teams (more than 50 people on ORCID): “A consortium study” (2023). Raise max_team to include them."));
+    assert.ok(text.includes("1. Bea Sample — 0000-0002-1694-233X"));
+    assert.ok(text.includes("   Shared works: 2, latest 2024 (lists the same DOI; named with their iD in a contributor list)"));
+    assert.ok(text.includes("Dee Fourth"), "someone only a contributor list names is found, with the name ORCID gives");
+    assert.ok(text.includes("Coauthors without an ORCID iD, or who do not list the work, are missed"));
+    const d = data<SnowballOutput>(result);
+    assert.deepEqual(d.people.map(p => [p.orcid, p.shared]), [[OTHER, 2], [THIRD, 2], [FOURTH, 1]], "most shared first; a tie goes to the latest, then by name");
+    assert.equal(d.people.find(p => p.orcid === FOURTH)?.institutions[0], "Institute of Placeholders");
+    assert.deepEqual(d.people.find(p => p.orcid === THIRD)?.found_by, ["doi"]);
+    assert.ok(!d.people.some(p => p.orcid === ID), "the seed is not their own coauthor");
+    assert.equal(d.network.nodes[0].seed, true);
+    assert.deepEqual(d.network.links.filter(l => l.source !== ID).map(l => [l.source, l.target, l.weight]), [[OTHER, THIRD, 1]], "Bea and Cy share a work, so they are linked");
+    const searched = calls.length;
+
+    const again = await client.callTool({ name: "orcid_snowball", arguments: { orcid_id: ID, count: 1, offset: 1 } });
+    assert.equal(calls.length, searched, "paging does not search again");
+    assert.equal(data<SnowballOutput>(again).people.length, 1);
+    assert.match(textOf(again), /More results: call again with offset=2/);
+  });
+});
+
+test("a snowball can keep to the seed's works on a topic and in some years; impossible limits never reach ORCID", async () => {
+  await run(snowballRoutes(), async ({ client, calls }) => {
+    const bad = await client.callTool({ name: "orcid_snowball", arguments: { orcid_id: ID, published_since: 2025, published_until: 2020 } });
+    assert.equal(bad.isError, true);
+    assert.equal(calls.length, 0);
+    const orphan = await client.callTool({ name: "orcid_snowball", arguments: { orcid_id: ID, synonyms: ["evidence synthesis"] } });
+    assert.match(textOf(orphan), /give the topic too/);
+
+    const topical = await client.callTool({ name: "orcid_snowball", arguments: { orcid_id: ID, topic: "scoping review", published_since: 2022 } });
+    const text = textOf(topical);
+    assert.ok(text.includes("Limited to: works whose titles hold “scoping review”; published since 2022."));
+    assert.ok(text.includes("Works checked: 2 of 2 eligible (5 on the record)"));
+    assert.deepEqual(data<SnowballOutput>(topical).people.map(p => p.orcid).sort(), [OTHER, THIRD].sort());
+    assert.ok(!paths(calls).some(p => p.includes("three")), "works outside the limits are not searched");
   });
 });
 

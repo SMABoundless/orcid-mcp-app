@@ -22,7 +22,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type {
-  CurrentPosition, ExpertPerson, PersonScreening,
+  CurrentPosition, ExpertPerson, PersonScreening, SnowballOutput, SnowballPerson,
   AffiliationOutput, ExpertsOutput, ExportOutput, FundingListOutput, FundingOutput, OrganizationOutput, PersonOutput, RecordOutput, SearchOutput, WorkOutput, WorksOutput,
 } from "../server/output-types.js";
 import { AFFILIATION_LABELS } from "../server/constants.js";
@@ -261,6 +261,37 @@ const screenedExperts: ExpertsOutput = {
   },
 };
 
+// A seed's coauthors: a few close collaborators who also work with each other, and a tail of one-off coauthors
+const FIRST = ["Bea", "Cy", "Dee", "Eli", "Fay", "Gus", "Hal", "Ida", "Jo", "Kit", "Lou", "Max", "Ned", "Oda", "Pia", "Quin", "Rae", "Sol", "Tam", "Uma", "Vic", "Wes"];
+const FAMILY = ["Sample", "Placeholder", "Mockford", "Fixture", "Dummy", "Stubbs", "Template", "Proxy", "Draft", "Ersatz", "Specimen", "Model", "Pattern", "Trial", "Demo", "Pilot", "Sketch", "Outline", "Example", "Instance", "Token", "Facsimile"];
+const SHARED = [14, 11, 9, 7, 6, 5, 4, 4, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1];
+const coauthors: SnowballPerson[] = SHARED.map((n, i) => ({
+  ...person(20 + i, `${FIRST[i]} ${FAMILY[i]}`, { institutions: [["University of Examples", "Institute of Placeholders", "Mockford College", "Preview Data Laboratory"][i % 4]] }),
+  shared: n,
+  last_year: 2026 - (i % 5),
+  found_by: i === 0 ? ["doi", "contributors"] : i === 6 ? ["contributors"] : ["doi"],
+  shared_works: Array.from({ length: Math.min(n, 5) }, (_, k) => ({ title: `${["A scoping review", "Evidence synthesis", "Search methods", "Sample studies", "Placeholder trials"][k]} of made-up topic ${i + 1}`, year: 2026 - k - (i % 5), doi: null, url: k === 0 ? "https://doi.org/10.5555/preview.2" : null })),
+}));
+const pairs: [number, number, number][] = [[0, 1, 6], [0, 2, 4], [1, 2, 3], [3, 4, 3], [3, 5, 2], [4, 5, 2], [0, 6, 2], [7, 8, 1], [9, 10, 1], [1, 11, 1], [2, 12, 1], [5, 13, 1]];
+const snowballed: SnowballOutput = {
+  seed: { orcid: record.orcid, name: record.name, url: record.url },
+  deprecated_id: null,
+  topic: null, synonyms: [], published_since: null, published_until: null, max_works: 50, max_team: 50, min_shared: 1,
+  filters: [],
+  works_total: 64, works_eligible: 64, works_checked: 50, dois_searched: 46, works_with_ids: 9,
+  large_teams: [{ title: "A made-up consortium study with very many authors", year: 2024, doi: "10.5555/preview.3", url: null }],
+  failed: 0,
+  page: { offset: 0, count: 6, rows: 6, total: coauthors.length, next: 6 },
+  people: coauthors.slice(0, 6),
+  network: {
+    nodes: [{ orcid: record.orcid, name: record.name, shared: 50, seed: true }, ...coauthors.map(p => ({ orcid: p.orcid, name: p.name, shared: p.shared, seed: false }))],
+    links: [
+      ...coauthors.map(p => ({ source: record.orcid, target: p.orcid, weight: p.shared })),
+      ...pairs.map(([a, b, w]) => ({ source: coauthors[a].orcid, target: coauthors[b].orcid, weight: w })),
+    ],
+  },
+};
+
 const exported = (format: "ris" | "bibtex"): ExportOutput => {
   const file = exportFile(allWorks.slice(0, 6), format, true, [], record.orcid);
   return {
@@ -284,6 +315,15 @@ const PAGES: Record<string, { view: string; data: object }> = {
   },
   "experts-empty": { view: "find-experts", data: { ...experts, page: { offset: 0, count: 0, rows: 25, total: 0, next: null }, people: [] } satisfies ExpertsOutput },
   "experts-screened": { view: "find-experts", data: screenedExperts },
+  snowball: { view: "snowball", data: snowballed },
+  "snowball-topic": {
+    view: "snowball",
+    data: { ...snowballed, topic: "scoping review", filters: ["works whose titles hold “scoping review”", "published since 2020"], published_since: 2020, works_eligible: 12, works_checked: 12, dois_searched: 12, works_with_ids: 2, large_teams: [] } satisfies SnowballOutput,
+  },
+  "snowball-empty": {
+    view: "snowball",
+    data: { ...snowballed, page: { offset: 0, count: 0, rows: 25, total: 0, next: null }, people: [], network: { nodes: snowballed.network.nodes.slice(0, 1), links: [] }, large_teams: [] } satisfies SnowballOutput,
+  },
   "experts-screened-none": {
     view: "find-experts",
     data: {

@@ -19,13 +19,14 @@ A record shows only what its owner added and made public. Many hold a name and n
 |---|---|
 | `orcid_search` | Find researchers by name, organisation, keyword or DOI, or with ORCID's own search syntax. An `affiliation` narrows any search to one organisation, by name or ROR ID |
 | `orcid_find_experts` | Find researchers who work on a topic: their work titles, keywords, biography or grant titles mention it. Narrow by institution (current, past or any), grants, a journal they review for, and how recently their record changed. Screening reads the candidates' records to filter by publication years, country, department and role, and to rank by how many of their works match |
+| `orcid_snowball` | Find the people a researcher works with: everyone who lists one of their works by DOI, or whom their works name as contributors with an iD, ranked by how many works they share, with a network of who works with whom. Keep to the researcher's works on a topic or in some years, and snowball on from anyone found |
 | `orcid_read_record` | A researcher's profile: names, biography, keywords, other identifiers, links, and each section of affiliations with dates; counts of works, funding and peer reviews |
 | `orcid_read_works` | A researcher's works, with contributors and abstracts where the record has them; filter by year and type, sort by date, title or type, page through them |
 | `orcid_read_funding` | The grants, contracts and awards on a record, with funder, dates and grant numbers |
 | `orcid_export_ris` | Export works as RIS: the list last shown, works named by put-code, or a whole record |
 | `orcid_export_bibtex` | The same as BibTeX, with keys that do not clash with ones you already use |
 
-Five of the seven have the names of the tools in the Python [orcid-mcp-server](https://github.com/SMABoundless/orcid-mcp-server), so prompts written for it keep working. `orcid_read_funding` and `orcid_find_experts` are new.
+Five of the eight have the names of the tools in the Python [orcid-mcp-server](https://github.com/SMABoundless/orcid-mcp-server), so prompts written for it keep working. `orcid_read_funding`, `orcid_find_experts` and `orcid_snowball` are new.
 
 ### What changed from the Python server
 
@@ -43,6 +44,7 @@ Five of the seven have the names of the tools in the Python [orcid-mcp-server](h
 |---|---|---|
 | Researchers | `orcid_search` | Read each person's names and organisations, copy an iD, open a person's profile or works under their card, page, see the query that was sent to ORCID |
 | Experts | `orcid_find_experts` | The same cards as Researchers, with the topic, the filters as applied, and any note on how the search was read. Screened, each card adds the person's matching works, a bar for each year, their current positions and their latest matching titles, and the list says how many candidates were read and why the others were left out |
+| Snowball | `orcid_snowball` | A network of the researcher and the 30 people sharing most works with them: nearer and larger for more shared works, with lines between people who share works with each other; choose a circle to snowball from that person. Below it, the same cards as Researchers, each with the works shared and how the person was found |
 | Researcher | `orcid_read_record` | Read the profile; press the count of works or funding to open the list in place; copy the iD and other identifiers |
 | Works | `orcid_read_works` | Show one type, re-sort, page, open abstracts, follow DOI and library links, tick works across pages and export them as RIS or BibTeX |
 | Funding | `orcid_read_funding` | Read each item's funder, dates and grant number, and follow the link to the funder's page for it |
@@ -187,6 +189,26 @@ Any of these arguments makes the tool read the records of the first candidates (
 - When there are more candidates than `screen_limit`, only the first are read, in the order `sort` gives. The reply and the view say so; narrowing the search (an institution, for example) lets screening cover everyone.
 - One unreadable record is left out and counted; if none can be read, the tool reports ORCID's error.
 
+### Snowballing from a researcher
+
+`orcid_snowball` starts from one person, the seed, and finds the people who share their works, two ways:
+
+- **By DOI.** For each of the seed's works with a DOI, ORCID's search finds everyone who lists that DOI on their own record (`digital-object-ids:"…"`).
+- **By contributor iD.** The seed's works are read in full, 100 to a request, and anyone a work names as a contributor with an iD is added. One more search gets the names and organisations of people found only this way.
+
+| Argument | What it does |
+|---|---|
+| `topic`, `synonyms` | Only the seed's works whose titles hold these words, matched as screening matches them |
+| `published_since`, `published_until` | Only the seed's works published in these years |
+| `max_works` | The seed's works to check, newest first: 50 by default, at most 200 |
+| `max_team` | Leave out works with more people on ORCID than this (50 by default), so a consortium paper does not swamp the list. The reply names the works left out |
+| `min_shared` | Only people sharing at least this many works |
+
+- Six searches run at once, spaced by the app's pacing: a researcher with 37 works took 4.3 seconds and found 75 people. The result is kept for 10 minutes, so paging does not search again.
+- People come back with the most shared works first, then the most recent, then by name. Each says how they were found.
+- Counts are a floor: coauthors without an ORCID iD, or who do not list the work on their record, are not found.
+- If one search fails, the reply says how many failed and carries on; if all fail, it reports ORCID's error.
+
 ### Works
 
 - A record lists each work as a summary. With `details` on (the default), the works on the page are read in full, for contributors and abstracts, in one further request.
@@ -216,7 +238,7 @@ The views load nothing from the network: fonts are built in. Links you press ope
 npm test                # offline: unit tests, and end-to-end tests with ORCID replaced by canned replies
 npm run typecheck:test  # type-checks the tests and scripts, which neither npm test nor the build does
 npm run build           # type-checks the views against the server's output types, then builds everything
-npm run test:live       # eight checks against the real ORCID, using its own example record; needs the network
+npm run test:live       # nine checks against the real ORCID, using its own example record; needs the network
 npm run preview         # writes dist/preview/*.html: each view with made-up data, to open in a browser
 ```
 

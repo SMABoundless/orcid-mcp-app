@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createServer } from "../../server/create-server.js";
-import type { ExpertsOutput, ExportOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
+import type { SnowballOutput, ExpertsOutput, ExportOutput, RecordOutput, SearchOutput, WorksOutput } from "../../server/output-types.js";
 
 const CARBERRY = "0000-0002-1825-0097";
 
@@ -62,6 +62,21 @@ test("screening reads the first candidates' records, ranks by matching works and
   const us = await call<ExpertsOutput>("orcid_find_experts", { ...args, countries: ["United States"] });
   assert.ok(Date.now() - started < 2000, "no records read again");
   assert.ok(us.people.every(p => p.screening!.positions.some(q => q.country === "US")));
+});
+
+test("a snowball from ORCID's example record finds no one, and from a real coauthor's record finds people who share works", async () => {
+  const lone = await call<SnowballOutput>("orcid_snowball", { orcid_id: CARBERRY, max_works: 10 });
+  assert.equal(lone.seed.orcid, CARBERRY);
+  assert.ok(lone.works_checked > 0 && lone.works_checked <= 10);
+  // Find a real seed through ORCID's own search for a common topic, then snowball from them
+  const found = await call<ExpertsOutput>("orcid_find_experts", { topic: "scoping review", search_in: ["titles"], institution: "Northwestern University", count: 5 });
+  const seed = found.people[0].orcid;
+  const s = await call<SnowballOutput>("orcid_snowball", { orcid_id: seed, max_works: 20 });
+  assert.ok(s.dois_searched > 0, "the seed has works with DOIs");
+  assert.ok(s.people.every(p => p.orcid !== seed && p.shared >= 1));
+  const counts = s.people.map(p => p.shared);
+  assert.deepEqual(counts, [...counts].sort((a, b) => b - a), "most shared first");
+  assert.equal(s.network.nodes[0].orcid, seed);
 });
 
 test("an iD typed into a name search finds that record", async () => {

@@ -424,3 +424,22 @@ a.badge:hover { text-decoration: none; filter: brightness(0.97); }
 .matching-titles summary { cursor: pointer; color: var(--oa-link); }
 .matching-titles ul { margin: 4px 0 0 18px; }
 .matching-titles li { margin: 3px 0; line-height: 1.25rem; }
+
+/* ---------- Snowball network ---------- */
+.network { margin: 4px 0 14px; padding: 10px; background: var(--oa-surface); border: 1px solid var(--oa-border-subtle); border-radius: var(--oa-radius); }
+.network svg { display: block; width: 100%; height: auto; }
+.network .link-seed { stroke: var(--oa-border-strong); }
+.network .link-between { stroke: var(--oa-text-muted); stroke-opacity: 0.45; stroke-dasharray: 3 3; }
+.network line.is-lit { stroke: var(--oa-accent); stroke-opacity: 1; }
+.network .node { cursor: pointer; outline: none; }
+.network .node.is-seed { cursor: default; }
+.network .hit { fill: transparent; }
+.network .dot { fill: var(--oa-accent); stroke: var(--oa-surface); stroke-width: 2; }
+.network .is-seed .dot { fill: var(--oa-surface); stroke: var(--oa-accent); stroke-width: 3; }
+.network .is-focus .dot, .network .node:focus-visible .dot { stroke: var(--oa-text); stroke-width: 2; }
+.network text { font-size: 11px; fill: var(--oa-text-strong); paint-order: stroke; stroke: var(--oa-surface); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.network .label-seed { font-weight: 600; fill: var(--oa-text); font-size: 12px; }
+.network .label-count { fill: var(--oa-text-secondary); }
+.network-caption { font-size: 0.75rem; line-height: 1.125rem; color: var(--oa-text-secondary); margin-top: 6px; }
+.network-pick { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--oa-border-subtle); font-size: 0.8125rem; }
+.snowball-on { margin-top: 6px; }

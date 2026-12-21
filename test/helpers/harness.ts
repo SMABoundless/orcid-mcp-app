@@ -10,6 +10,7 @@ import { createServer } from "../../server/create-server.js";
 import { resetToken, throttle } from "../../server/services/client.js";
 import { clearRecords } from "../../server/services/records.js";
 import { clearScreening } from "../../server/services/screen.js";
+import { clearSnowballs } from "../../server/services/snowball.js";
 import { clearStore } from "../../server/services/store.js";
 import { clearWorks } from "../../server/services/works.js";
 
@@ -51,6 +52,7 @@ function forget(): void {
   resetToken();
   clearRecords();
   clearScreening();
+  clearSnowballs();
   clearWorks();
   clearStore();
 }
