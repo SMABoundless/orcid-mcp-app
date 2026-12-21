@@ -1,5 +1,5 @@
 export const SERVER_NAME = "orcid-mcp-app";
-export const SERVER_VERSION = "0.8.0";
+export const SERVER_VERSION = "0.8.1";
 
 /** ORCID's Public API. It answers without credentials; with them it allows more reads a day. */
 export const API_URL = "https://pub.orcid.org/v3.0";
