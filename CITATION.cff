@@ -1,0 +1,31 @@
+# Describes the ORCID MCP App for GitHub's "Cite this repository" and for
+# Zenodo. Keep `version` in step with package.json, and add `doi:` once
+# Zenodo has minted one.
+cff-version: 1.2.0
+message: "If this app helped your research, please cite it as below."
+type: software
+title: ORCID MCP App
+version: "0.8.0"
+authors:
+  - family-names: Adams
+    given-names: Steven M.
+    affiliation: Northwestern University Libraries
+    orcid: "https://orcid.org/0000-0001-6443-7699"
+repository-code: "https://github.com/SMABoundless/orcid-mcp-app"
+license: MIT
+abstract: >-
+  An MCP server for ORCID, with interactive views for hosts that support MCP
+  Apps. It finds researchers and experts on a topic, screens and ranks them
+  (optionally with OpenAlex), snowballs to their coauthors, checks reviewers
+  for conflicts of interest, builds balanced review panels, reads profiles,
+  works and funding, and exports works as RIS or BibTeX and people as CSV.
+keywords:
+  - ORCID
+  - Model Context Protocol
+  - MCP Apps
+  - scholarly metadata
+  - libraries
+  - expert finding
+  - peer review
+  - conflict of interest
+  - snowballing
