@@ -7,7 +7,7 @@ import { InputError } from "../services/ids.js";
 import { searchPeople } from "../services/people.js";
 import { buildQuery } from "../services/query.js";
 import { plainRows } from "../services/people-csv.js";
-import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { READ_ONLY_ANNOTATIONS, peopleListError, toolResult } from "../services/result.js";
 import { rememberPeople } from "../services/store.js";
 import { CountSchema } from "./schemas.js";
 
@@ -82,7 +82,7 @@ Returns: the researchers, with the total found and the query as it was sent to O
       lines.push("orcid_read_record gives a person's profile; orcid_read_works their works.");
       return toolResult(lines.join("\n"), output);
     } catch (error) {
-      return toolError(error);
+      return peopleListError(error);
     }
   });
 }

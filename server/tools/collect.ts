@@ -6,7 +6,7 @@ import type { CollectedWork, CollectedWorksOutput } from "../output-types.js";
 import { collectWorks, normalizeType, sortCollected } from "../services/collect.js";
 import { readProfiles, type Profile } from "../services/conflicts.js";
 import { InputError, readOrcid } from "../services/ids.js";
-import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { READ_ONLY_ANNOTATIONS, toolResult, worksListError } from "../services/result.js";
 import { screenProblem } from "../services/screen.js";
 import { lastPeople, rememberCollection } from "../services/store.js";
 import { pageOf, typeLabel, withDetails, type WorkRecord } from "../services/works.js";
@@ -149,7 +149,7 @@ Returns: the works, merged, each with its type, year, DOI, contributors where th
       lines.push("Works are those the people list on their own records, matched by title; a record shows only what its owner, or a service they allow, added.");
       return toolResult(lines.join("\n"), output);
     } catch (error) {
-      return toolError(error);
+      return worksListError(error);
     }
   });
 }

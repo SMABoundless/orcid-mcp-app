@@ -27,6 +27,11 @@ export function remember(orcid: string, works: WorkRecord[]): void {
   if (works.length > 0) last = { orcid, works, owners: null };
 }
 
+/** Forgets the most recent list of works, when the call that would have replaced it failed. Collections stay, by their ids. */
+export function forgetWorks(): void {
+  last = null;
+}
+
 export function lastWorks(): WorksList | null {
   return last;
 }
@@ -78,6 +83,11 @@ let lastList: PeopleList | null = null;
 /** Records a list of people as the most recent one. An empty list leaves the last one in place. */
 export function rememberPeople(list: PeopleList): void {
   if (list.rows.length > 0) lastList = list;
+}
+
+/** Forgets the most recent list of people, when the call that would have replaced it failed. */
+export function forgetPeople(): void {
+  lastList = null;
 }
 
 export function lastPeople(): PeopleList | null {

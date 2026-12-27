@@ -4,7 +4,7 @@ import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { DEFAULT_ROWS, SNOWBALL_DEFAULT_TEAM, SNOWBALL_DEFAULT_WORKS, SNOWBALL_MAX_TEAM, SNOWBALL_MAX_WORKS } from "../constants.js";
 import type { SnowballOutput, SnowballPerson } from "../output-types.js";
 import { InputError } from "../services/ids.js";
-import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { READ_ONLY_ANNOTATIONS, peopleListError, toolResult } from "../services/result.js";
 import { network, snowball } from "../services/snowball.js";
 import { snowballRows } from "../services/people-csv.js";
 import { rememberPeople } from "../services/store.js";
@@ -147,7 +147,7 @@ Returns: the people found, most shared works first, each with their names and or
       lines.push("orcid_snowball from any of these people goes a step further; orcid_read_works gives their works.");
       return toolResult(lines.join("\n"), output);
     } catch (error) {
-      return toolError(error);
+      return peopleListError(error);
     }
   });
 }

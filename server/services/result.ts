@@ -1,4 +1,5 @@
 import { errorMessage } from "./client.js";
+import { forgetPeople, forgetWorks } from "./store.js";
 
 interface TextContent {
   type: "text";
@@ -29,3 +30,23 @@ export const READ_ONLY_ANNOTATIONS = {
   idempotentHint: true,
   openWorldHint: true,
 } as const;
+
+/**
+ * An error from a tool that lists works. The last list is forgotten too, so that
+ * "export those" says there is nothing to export instead of giving the results
+ * of the call before.
+ */
+export function worksListError(error: unknown, subject?: string): ReturnType<typeof toolError> {
+  forgetWorks();
+  return toolError(error, subject);
+}
+
+/**
+ * An error from a tool that lists people. The last list is forgotten too, so that
+ * "export those" says there is nothing to export instead of giving the results
+ * of the call before.
+ */
+export function peopleListError(error: unknown, subject?: string): ReturnType<typeof toolError> {
+  forgetPeople();
+  return toolError(error, subject);
+}

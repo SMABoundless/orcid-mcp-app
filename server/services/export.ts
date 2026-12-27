@@ -5,10 +5,9 @@
 // work's fields instead: keys are FamilyYearWord in plain ASCII, made unique
 // within the file and against keys the caller already uses.
 //
-// Names come as people wrote them ("Laurel L. Haak", "Haak, Laurel L."), not
-// split into given and family. They are turned family-first by their last
-// word, keeping particles such as "van der" with the family name.
+// Names come as people wrote them, so names.ts works out the family name.
 import type { ContributorOutput, WorkOutput } from "../output-types.js";
+import { bibtexName, isEtAl, splitName, surnameFirst } from "./names.js";
 
 const RIS_TYPES: Record<string, string> = {
   "journal-article": "JOUR",
@@ -66,33 +65,19 @@ const BIBTEX_TYPES: Record<string, string> = {
 /** One line of text: RIS is read a line at a time, so line breaks inside a value are removed. */
 const oneLine = (value: string): string => value.replace(/\s*[\r\n]+\s*/g, " ").trim();
 
-/** Words that belong with the family name that follows them */
-const PARTICLES = new Set(["van", "von", "der", "den", "de", "del", "della", "di", "da", "dos", "das", "du", "la", "le", "ter", "ten", "bin", "ibn", "al", "el", "st", "st."]);
-
-/** A name as written, split into family and given. "Ludwig van Beethoven" is van Beethoven, Ludwig. */
-export function splitName(name: string): { family: string; given: string } {
-  const trimmed = name.trim().replace(/\s+/g, " ");
-  if (trimmed.includes(",")) {
-    const [family, ...rest] = trimmed.split(",").map(s => s.trim());
-    return { family, given: rest.join(" ").trim() };
-  }
-  const words = trimmed.split(" ");
-  if (words.length === 1) return { family: trimmed, given: "" };
-  let start = words.length - 1;
-  while (start > 1 && PARTICLES.has(words[start - 1].toLowerCase())) start--;
-  return { family: words.slice(start).join(" "), given: words.slice(0, start).join(" ") };
-}
-
-/** "Haak, Laurel L." */
-export function surnameFirst(name: string): string {
-  const { family, given } = splitName(name);
-  return given ? `${family}, ${given}` : family;
-}
-
 const isEditor = (c: ContributorOutput): boolean => /editor/i.test(c.role ?? "");
 /** Authors are everyone who is not an editor: most records give no role, or "author" */
 export const authorsOf = (w: Pick<WorkOutput, "contributors">): ContributorOutput[] => w.contributors.filter(c => !isEditor(c));
 export const editorsOf = (w: Pick<WorkOutput, "contributors">): ContributorOutput[] => w.contributors.filter(isEditor);
+
+/**
+ * The RIS tag for a work's editors. It depends on the type: an edited book's AU
+ * is its editor, and in other books A2 is the series editor.
+ */
+function editorTag(type: string, hasAuthors: boolean): string {
+  if (type === "EDBOOK" && !hasAuthors) return "AU";
+  return type === "BOOK" || type === "EDBOOK" ? "A3" : "A2";
+}
 
 /** Works without repeats: the same put-code, or the same DOI under two put-codes. */
 export function dedupe(works: WorkOutput[]): { works: WorkOutput[]; removed: number } {
@@ -123,8 +108,9 @@ export function toRis(works: WorkOutput[], includeAbstracts = true): string {
         if (value && value.trim()) lines.push(`${key}  - ${oneLine(value)}`);
       };
       add("TI", fullTitle(w));
-      for (const a of authorsOf(w)) add("AU", surnameFirst(a.name));
-      for (const e of editorsOf(w)) add("A2", surnameFirst(e.name));
+      const authors = authorsOf(w).filter(a => !isEtAl(a.name));
+      for (const a of authors) add("AU", surnameFirst(a.name));
+      for (const e of editorsOf(w)) if (!isEtAl(e.name)) add(editorTag(tag, authors.length > 0), surnameFirst(e.name));
       if (w.year != null) add("PY", String(w.year));
       if (w.date) {
         const [y, m, d] = w.date.split("-");
@@ -261,13 +247,14 @@ export function toBibtex(works: WorkOutput[], includeAbstracts = true, taken: st
   return works
     .map((w, i) => {
       const type = BIBTEX_TYPES[w.type] ?? "misc";
+      // "raw" values are written as they are: numbers, addresses, and names already escaped
       const fields: [string, string, "text" | "raw" | "title"][] = [];
       const add = (name: string, value: string | null | undefined, kind: "text" | "raw" | "title" = "text") => {
         if (value && value.trim()) fields.push([name, value.trim(), kind]);
       };
       add("title", fullTitle(w), "title");
-      add("author", authorsOf(w).map(a => surnameFirst(a.name)).join(" and "));
-      add("editor", editorsOf(w).map(e => surnameFirst(e.name)).join(" and "));
+      add("author", authorsOf(w).map(a => bibtexName(a.name, texEscape)).join(" and "), "raw");
+      add("editor", editorsOf(w).map(e => bibtexName(e.name, texEscape)).join(" and "), "raw");
       if (w.year != null) add("year", String(w.year), "raw");
       if (w.date && w.date.length >= 7) add("month", String(Number(w.date.slice(5, 7))), "raw");
       if (type === "article") add("journal", w.container);

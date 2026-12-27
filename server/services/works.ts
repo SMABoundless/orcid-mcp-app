@@ -16,6 +16,7 @@ import { orcidGet } from "./client.js";
 import { arr, fuzzyDate, obj, sourceName, text, webUrl, type Raw } from "./fields.js";
 import { fullTextLink } from "./full-text.js";
 import { doiUrl, normalizeDoi, readOrcid } from "./ids.js";
+import { givenFirst } from "./names.js";
 import { cut, paragraphs } from "./text.js";
 
 /** What a work type is called: ORCID's "data-set" is "Dataset", an unknown "new-kind" is "New kind". */
@@ -90,14 +91,6 @@ export function bibtexFields(citation: string): Record<string, string> {
     if (value && !(name in fields)) fields[name] = value;
   }
   return fields;
-}
-
-/** "Haak, Laurel L." as "Laurel L. Haak"; a name without a comma is left as it is. */
-function givenFirst(name: string): string {
-  const parts = name.split(",").map(s => s.trim()).filter(Boolean);
-  if (parts.length === 2) return `${parts[1]} ${parts[0]}`;
-  if (parts.length === 3) return `${parts[2]} ${parts[0]} ${parts[1]}`;
-  return name.trim();
 }
 
 /** The names in a BibTeX author or editor field. */

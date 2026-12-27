@@ -14,7 +14,7 @@ import { buildPanel } from "../services/panel.js";
 import { expertRows } from "../services/people-csv.js";
 import { buildExpertQuery } from "../services/query.js";
 import { rankExperts, SourceUnavailable, type RankQuery } from "../services/ranking.js";
-import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { READ_ONLY_ANNOTATIONS, peopleListError, toolError, toolResult } from "../services/result.js";
 import { countryName, readCountry, screenCandidates, screenProblem } from "../services/screen.js";
 import { lastPeople, rememberPeople, type Cell, type PeopleRow } from "../services/store.js";
 import { organizationText } from "./conflicts.js";
@@ -233,7 +233,7 @@ Returns: the suggested reviewers, each with their organisations and matching wor
       lines.push("orcid_build_panel picks a balanced few from these; orcid_export_csv saves them as a spreadsheet.");
       return toolResult(lines.join("\n"), output);
     } catch (error) {
-      return toolError(error);
+      return peopleListError(error);
     }
   });
 
