@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { describeCredentials, errorMessage, OrcidError, QueryError, readFailure, retryWait, throttle } from "../server/services/client.js";
-import { asciiWord, baseKey, bibtexKeys, dedupe, joinNames, protectCase, splitName, surnameFirst, texEscape, toBibtex, toRis } from "../server/services/export.js";
+import { asciiWord, baseKey, bibtexKeys, dedupe, joinNames, protectCase, texEscape, toBibtex, toRis } from "../server/services/export.js";
+import { bibtexName, givenFirst, splitName, surnameFirst } from "../server/services/names.js";
 import { fuzzyDate, organization, organizationUrl, stampDate, text, webUrl } from "../server/services/fields.js";
 import { fundingsOf } from "../server/services/funding.js";
 import { checkCharacter, InputError, looksLikeOrcid, normalizeDoi, readOrcid } from "../server/services/ids.js";
@@ -155,6 +156,9 @@ test("text is cleaned, cut at a word and kept in paragraphs", () => {
   assert.deepEqual(cut("short", 10), { text: "short", cut: false });
   assert.deepEqual(cut("one two three four five", 14), { text: "one two three…", cut: true });
   assert.equal(paragraphs("<p>First   one.</p><p>Second.</p>"), "First one.\n\nSecond.");
+  // Encoded twice, as some sources add them
+  assert.equal(paragraphs("&lt;p&gt;First, p&amp;gt;0.05.&lt;/p&gt;&lt;p class=\"x\"&gt;Second.&lt;/p&gt;"), "First, p>0.05.\n\nSecond.");
+  assert.equal(plainText("p &lt; 0.05 or a&lt;b and c&gt;d"), "p < 0.05 or a<b and c>d");
   assert.equal(paragraphs("Line one\n\n\nLine two"), "Line one\n\nLine two");
   assert.equal(paragraphs(null), "");
 });
@@ -413,6 +417,51 @@ test("a name as written is split into family and given, particles kept with the 
   assert.deepEqual(splitName("Van Morrison"), { family: "Morrison", given: "Van" }, "a first word is a given name whatever it is");
   assert.equal(surnameFirst("Ludwig van Beethoven"), "van Beethoven, Ludwig");
   assert.equal(surnameFirst("Plato"), "Plato");
+});
+
+test("initials last, suffixes and groups are told apart from a first and last name", () => {
+  const cases: [string, string, string][] = [
+    // as written, for RIS, for BibTeX
+    ["Groth P", "Groth, P", "Groth, P"],
+    ["Groth P.-T.", "Groth, P.-T.", "Groth, P.-T."],
+    ["van der Berg JA", "van der Berg, JA", "van der Berg, JA"],
+    ["J. K. LEE", "LEE, J. K.", "LEE, J. K."],
+    ["Martin FENNER", "FENNER, Martin", "FENNER, Martin"],
+    ["Washington R. De Carvalho", "De Carvalho, Washington R.", "De Carvalho, Washington R."],
+    ["Chun-Kai (Karl) Huang", "Huang, Chun-Kai (Karl)", "Huang, Chun-Kai (Karl)"],
+    ["Clifford Jack Jr.", "Jack, Clifford, Jr.", "Jack, Jr., Clifford"],
+    ["Jack, Clifford, Jr.", "Jack, Clifford, Jr.", "Jack, Jr., Clifford"],
+    ["Jack, Jr., Clifford", "Jack, Clifford, Jr.", "Jack, Jr., Clifford"],
+    ["ORCID", "ORCID", "ORCID"],
+    ["Impactstory team", "Impactstory team", "{Impactstory team}"],
+    ["Health and Safety Group", "Health and Safety Group", "{Health and Safety Group}"],
+    ["Declaration on Open Science", "Declaration on Open Science", "{Declaration on Open Science}"],
+    ["R&D Lab", "R&D Lab", "{R\\&D Lab}"],
+  ];
+  for (const [name, ris, bibtex] of cases) {
+    assert.equal(surnameFirst(name), ris, name);
+    assert.equal(bibtexName(name, texEscape), bibtex, name);
+  }
+  assert.equal(bibtexName("et al.", texEscape), "others");
+});
+
+test("a citation's names are turned round only when the family name can be told apart again", () => {
+  assert.equal(givenFirst("Haak, Laurel L."), "Laurel L. Haak");
+  assert.equal(givenFirst("van Beethoven, Ludwig"), "Ludwig van Beethoven");
+  assert.equal(givenFirst("García Lorca, Federico"), "García Lorca, Federico");
+  assert.equal(givenFirst("LI, Wei"), "LI, Wei");
+  assert.equal(givenFirst("Laurel Haak"), "Laurel Haak");
+});
+
+test("groups and editors reach a file whole and under the right tag", () => {
+  const typed = (type: string, contributors: ([string, string] | string)[]) => toWork(fullWork({ code: 1, type, date: "2020", contributors }).work, true)!;
+  const report = typed("report", ["Impactstory team", "Groth P", "et al."]);
+  assert.deepEqual([...toRis([report]).matchAll(/^AU {2}- (.*)$/gm)].map(m => m[1]), ["Impactstory team", "Groth, P"]);
+  assert.ok(toBibtex([report]).includes("  author = {{Impactstory team} and Groth, P and others},"));
+  // In a book, A2 would be the series editor
+  assert.match(toRis([typed("edited-book", [["Al Jones", "editor"]])]), /^TY {2}- EDBOOK\n.*\nAU {2}- Jones, Al$/m);
+  assert.match(toRis([typed("book", ["Ada Example", ["Al Jones", "editor"]])]), /^A3 {2}- Jones, Al$/m);
+  assert.match(toRis([typed("book-chapter", ["Ada Example", ["Al Jones", "editor"]])]), /^A2 {2}- Jones, Al$/m);
 });
 
 const ARTICLE = toWork(fullWork({

@@ -10,7 +10,7 @@ import { InputError } from "../services/ids.js";
 import { RECENTLY_UPDATED, searchPeople } from "../services/people.js";
 import { buildExpertQuery } from "../services/query.js";
 import { expertRows } from "../services/people-csv.js";
-import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { READ_ONLY_ANNOTATIONS, peopleListError, toolResult } from "../services/result.js";
 import { rememberPeople } from "../services/store.js";
 import { openalexSource } from "../services/openalex.js";
 import { rankExperts, SourceUnavailable, type RankedExperts, type RankQuery } from "../services/ranking.js";
@@ -331,7 +331,7 @@ Returns: the researchers, with the total found, the filters as applied and the q
       lines.push("orcid_read_record gives a person's profile; orcid_read_works their works.");
       return toolResult(lines.join("\n"), output);
     } catch (error) {
-      return toolError(error);
+      return peopleListError(error);
     }
   });
 }

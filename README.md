@@ -319,7 +319,7 @@ The file holds the whole list, not only the page shown, except for a search with
 
 ### Exports
 
-In order of preference, the export tools take: a collection from `orcid_collect_works`, by its id; the works named by `put_codes`; else every work on the record named by `orcid_id`, up to 200, newest first; else the list `orcid_read_works` or `orcid_collect_works` last returned. A work the record names no contributors for is exported without authors, and the reply says how many. A file of more than 100 records is left out of the text reply unless `include_file` is true; the view's Download button always has it.
+In order of preference, the export tools take: a collection from `orcid_collect_works`, by its id; the works named by `put_codes`; else every work on the record named by `orcid_id`, up to 200, newest first; else the list `orcid_read_works` or `orcid_collect_works` last returned. A call to either that fails clears that list, so the works before it are not exported by mistake; `orcid_export_csv` does the same for the last list of people. A work the record names no contributors for is exported without authors, and the reply says how many. A file of more than 100 records is left out of the text reply unless `include_file` is true; the view's Download button always has it.
 
 ### What the server keeps
 

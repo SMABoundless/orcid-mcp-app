@@ -766,6 +766,30 @@ test("an export with nothing to go on says how to get something", async () => {
   });
 });
 
+test("a call that fails leaves nothing to export, not the results before it", async () => {
+  await run([
+    adaRecord, anyBulk(ID),
+    { name: "gone", match: api(`/${OTHER}/record`), status: 404, reply: refusal(9016, "Not found") },
+  ], async ({ client, calls }) => {
+    await client.callTool({ name: "orcid_read_works", arguments: { orcid_id: ID, count: 2 } });
+    assert.equal((await client.callTool({ name: "orcid_read_works", arguments: { orcid_id: OTHER } })).isError, true);
+    const before = calls.length;
+    assert.match(textOf(await client.callTool({ name: "orcid_export_ris", arguments: {} })), /^Nothing to export/);
+    // Put-codes alone meant the record last listed, which is no longer Ada's
+    assert.match(textOf(await client.callTool({ name: "orcid_export_ris", arguments: { put_codes: [1] } })), /pass orcid_id with them/);
+    assert.equal(calls.length, before);
+  });
+  await run([
+    { name: "people", match: api("/expanded-search/", { q: /found/i }), reply: results([found(ID, "Ada", "Example")]) },
+    { name: "refused", match: api("/expanded-search/", { q: /refused/i }), status: 400, reply: refusal(9006, "Bad query") },
+  ], async ({ client }) => {
+    await client.callTool({ name: "orcid_search", arguments: { query: "found" } });
+    assert.match(textOf(await client.callTool({ name: "orcid_export_csv", arguments: {} })), /^CSV export: 1 person/);
+    assert.equal((await client.callTool({ name: "orcid_search", arguments: { query: "refused" } })).isError, true);
+    assert.match(textOf(await client.callTool({ name: "orcid_export_csv", arguments: {} })), /No list of people to export yet/);
+  });
+});
+
 test("works named by put-code are exported in the order named; one not on the record is reported; repeats go", async () => {
   await run([adaRecord, anyBulk(ID, code => ({ code, title: `The DNA of example ${code}`, date: "2021-05", doi: `10.1234/x${code}`, contributors: ["Ada B. Example", "José García"] }))], async ({ client, calls }) => {
     const bib = await client.callTool({ name: "orcid_export_bibtex", arguments: { orcid_id: ID, put_codes: ["5", 1, 777, "5"], taken_keys: ["Example2021Dna"], include_abstracts: false } });

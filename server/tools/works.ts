@@ -6,7 +6,7 @@ import type { WorkOutput, WorksOutput } from "../output-types.js";
 import { authorsOf, fullTitle, joinNames } from "../services/export.js";
 import { InputError, orcidUrl } from "../services/ids.js";
 import { displayName, loadRecord } from "../services/records.js";
-import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { READ_ONLY_ANNOTATIONS, toolResult, worksListError } from "../services/result.js";
 import { remember } from "../services/store.js";
 import { filterWords, filterWorks, forList, pageOf, sortWorks, summaryWorks, typeCounts, withDetails, yearSpan } from "../services/works.js";
 import { deprecatedNote } from "./record.js";
@@ -108,7 +108,7 @@ Returns: the page of works, with the record's total, counts by type and the span
       }
       return toolResult(lines.join("\n"), output);
     } catch (error) {
-      return toolError(error, `ORCID iD ${orcid_id}`);
+      return worksListError(error, `ORCID iD ${orcid_id}`);
     }
   });
 }
