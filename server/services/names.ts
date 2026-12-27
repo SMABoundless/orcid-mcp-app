@@ -2,7 +2,10 @@
 //
 // ORCID keeps a name as someone typed it, not split into given and family:
 // "Laurel L. Haak", "Haak, Laurel L.", "Haak LL" and whole group names all
-// occur. RIS and BibTeX want the family name first.
+// occur. RIS and BibTeX want the family name first, and a group kept whole.
+// Splitting a name is a judgement, and it is wrong for some names: a family
+// name of two words with no comma ("Federico García Lorca"), and a group whose
+// name has none of the words below.
 
 export interface NameParts {
   /** Family name; or the whole name of a group, or of someone with one name. */
@@ -12,19 +15,54 @@ export interface NameParts {
 }
 
 // Words that mark a group. Whole words only: "Studyvin" is a person.
-const GROUP_WORDS = /(?<![\p{L}\p{N}])(?:groups?|consorti(?:um|a)|collaborat(?:ions?|ives?)|investigators|network|committee|council|teams?|task ?force|working party|initiative|alliance|societ(?:y|ies)|association|foundation|federation|organi[sz]ations?|commission|agency|ministry|department|division|institut(?:e|es|ion)?|universit(?:y|ies)|hospitals?|cent(?:er|re|ers|res)|program(?:me)?|project|registry|library|libraries|research|declaration|inc|ltd|llc|gmbh)(?![\p{L}\p{N}])|[&@]|\d{2}|\)$/iu;
-// "Declaration on Open Science": no person's name has these words in lower case
-const GROUP_LINK = /\s(?:of|on|for|the|and|in)\s/;
+const GROUP_WORDS = /(?<![\p{L}\p{N}])(?:groups?|grp|consorti(?:um|a)|collaborat(?:ions?|ives?|ors)|investigators|network|committee|council|teams?|task ?force|working party|initiative|alliance|societ(?:y|ies)|association|foundation|federation|organi[sz]ations?|commission|agency|ministry|department|division|institut(?:e|es|ion)?|universit(?:y|ies)|hospitals?|cent(?:er|re|ers|res)|program(?:me)?|project|registry|library|libraries|research|declaration|inc|ltd|llc|gmbh)(?![\p{L}\p{N}])|[&@]|\d{2}|\)$/iu;
+// "Declaration on Open Science": no person's name has these words in lower
+// case. "in" is left to the Dutch: "Jan in 't Veld" is a person.
+const GROUP_LINK = /\s(?:of|on|for|the|and)\s|\sin\s(?!['’]t\s|de[nr]?\s|het\s)|^(?:[Oo]n [Bb]ehalf [Oo]f|[Ff]or [Tt]he)\s/;
 
 const SUFFIX = "Jr\\.?|Sr\\.?|2nd|3rd|4th|II|III|IV";
 const SUFFIX_LAST = new RegExp(`^(.+ .+?),? (${SUFFIX})$`, "u");
 const SUFFIX_ONLY = new RegExp(`^(?:${SUFFIX})$`, "u");
 
-/** Words that belong with the family name that follows them */
-const PARTICLES = new Set(["van", "von", "der", "den", "de", "del", "della", "di", "da", "dos", "das", "du", "la", "le", "ter", "ten", "bin", "ibn", "al", "el", "st", "st."]);
+/** Words that belong with the family name that follows them: "van Gogh", "De La Cruz", "Al Rawahi" */
+const PARTICLES = new Set(["van", "von", "der", "den", "de", "del", "della", "di", "da", "dos", "du", "la", "le", "ter", "ten", "ibn", "al", "el", "st", "st."]);
+// Particles only in lower case. With a capital they are as often a name: "Wen Bin Wei", "Jong Do Seo".
+const LOWER_PARTICLES = new Set(["bin", "do", "das"]);
+// "Ortega y Gasset", "Costa e Silva", "Puig i Cadafalch": two family names joined
+const JOINS = new Set(["y", "e", "i"]);
+// In a Vietnamese name "Van" and "Le" are names, not particles: "Hung Van Nguyen"
+const VIETNAMESE = new Set(["nguyen", "tran", "le", "pham", "hoang", "huynh", "phan", "vu", "vo", "dang", "bui", "do", "ho", "ngo", "duong", "ly", "dinh", "truong", "trinh", "doan", "luong", "dao", "cao", "lai", "lam", "mai", "thai", "chu", "luu", "phung", "quach", "kieu", "trieu", "giang", "vuong", "chau", "thi"]);
+// Family names of three letters that are often written in capitals: "Ilhak LEE"
+const CAPITAL_FAMILY = /^(?:AHN|BAE|BAI|BAO|CAI|CAO|CHA|CHO|CHU|CUI|DAI|FAN|GAO|GUO|HAN|HOU|HUH|JIA|JIN|JOO|KIM|KOH|LAI|LAM|LAU|LEE|LEI|LIM|LIN|LIU|LUO|MAO|MIN|MUN|NAM|NGO|NOH|PAN|QIN|QIU|REN|RYU|SEO|SHI|SIN|SON|SUH|SUN|TAN|TAO|WAN|WEI|WON|XIE|YAN|YAO|YEO|YIM|YIN|YOO|YUN|ZHU|ZOU)$/;
 
-/** "P", "PT" or "P.-T.", but not "FENNER". */
+const fold = (word: string): string => word.normalize("NFKD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase();
+
+/** "P", "P.T." or "P.-T." as the first word of a name. */
 const isInitials = (word: string): boolean => /^\p{Lu}{1,3}$/u.test(word.replace(/[.-]/g, ""));
+
+/** "K" or "K." */
+const isOneInitial = (word: string): boolean => /^\p{Lu}\.?$/u.test(word);
+
+/**
+ * Initials as the last word: "P" in "Groth P", "LL" in "Haak LL", "KGS", "E.A.".
+ * Not capitals that are a family name: three that make a common one
+ * ("Ilhak LEE"), or the last word of a name all in capitals ("WEN-YU HU").
+ */
+function isLastInitials(word: string, name: string): boolean {
+  if (word.includes(".")) return isInitials(word);
+  const letters = word.replace(/-/g, "");
+  if (/^\p{Lu}$/u.test(letters)) return true;
+  if (name === name.toUpperCase()) return false;
+  return /^\p{Lu}{2,3}$/u.test(letters) && !CAPITAL_FAMILY.test(letters);
+}
+
+/** Whether the word at `index` is a particle of the family name after it. */
+function isParticle(words: string[], index: number): boolean {
+  const word = words[index];
+  if (LOWER_PARTICLES.has(word)) return true;
+  if (!PARTICLES.has(word.toLowerCase())) return false;
+  return word === word.toLowerCase() || !words.some((other, i) => i !== index && VIETNAMESE.has(fold(other)));
+}
 
 export const isEtAl = (name: string): boolean => /^et\.? al\.?$/i.test(name.trim());
 
@@ -46,13 +84,22 @@ export function splitName(name: string): NameParts {
   const words = rest.split(" ");
   if (words.length === 1) return parts(rest, "");
   // "Groth P" is family name first; in "J. K. LEE" the initials already came first
-  if (isInitials(words[words.length - 1]) && !isInitials(words[0])) return parts(words.slice(0, -1).join(" "), words[words.length - 1], suffix);
+  if (isLastInitials(words[words.length - 1], rest) && !isInitials(words[0])) {
+    // "Lakshmi K R": every initial at the end goes with the given names
+    let first = words.length - 1;
+    while (first > 1 && isOneInitial(words[first - 1])) first--;
+    return parts(words.slice(0, first).join(" "), words.slice(first).join(" "), suffix);
+  }
   let start = words.length - 1;
-  while (start > 1 && PARTICLES.has(words[start - 1].toLowerCase())) start--;
+  while (start > 1) {
+    if (isParticle(words, start - 1)) start--;
+    else if (start > 2 && JOINS.has(words[start - 1])) start -= 2;
+    else break;
+  }
   return parts(words.slice(start).join(" "), words.slice(0, start).join(" "), suffix);
 }
 
-/** "Haak, Laurel L." or "Jack, Clifford, Jr.": the order RIS asks for. */
+/** "Haak, Laurel L." or "Jack, Clifford, Jr.": the order RIS asks for. A group stays as it is. */
 export function surnameFirst(name: string): string {
   const { family, given, suffix } = splitName(name);
   return [family, given, suffix].filter(Boolean).join(", ");

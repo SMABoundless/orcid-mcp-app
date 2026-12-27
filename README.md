@@ -363,7 +363,7 @@ The preview pages check layout and colour only. Links, the clipboard, downloads 
 - A retired duplicate iD is answered with error 9007, whose message names the record that replaced it.
 - Funders and employers sometimes fill a city they do not know with "n/a"; the server leaves those out.
 - Some sources put the journal's name in a work's subtitle; the server drops a subtitle that only repeats the journal.
-- Contributor names arrive as each source wrote them, "Laurel L. Haak" or "Haak, L.L.". Exports turn both family-first, keeping particles such as "van der" with the family name.
+- Contributor names arrive as each source wrote them: "Laurel L. Haak", "Haak, L.L." or "Haak LL". Exports turn them family-first by rule, keeping particles such as "van der" or "De" with the family name, and keep a group's name whole. A family name in capitals is told from initials ("Ilhak LEE", "Haak LL"). The rule is wrong for some names, for example a family name of two words with nothing joining them ("Federico García Lorca"), and a group with no telltale word in its name.
 
 ## Citing
 

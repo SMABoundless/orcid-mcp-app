@@ -445,6 +445,31 @@ test("initials last, suffixes and groups are told apart from a first and last na
   assert.equal(bibtexName("et al.", texEscape), "others");
 });
 
+test("capitals are initials or a family name, and a capital does not make a particle of a name", () => {
+  const cases: [string, string][] = [
+    // Initials, as PubMed writes them
+    ["Haak LL", "Haak, LL"], ["Wolfe LA", "Wolfe, LA"], ["Horst MA", "Horst, MA"], ["Kneyber MCJ", "Kneyber, MCJ"], ["Sartre J-P", "Sartre, J-P"],
+    ["Hari Prasad H R", "Hari Prasad, H R"], ["Vivek R. S.", "Vivek, R. S."],
+    // A family name in capitals
+    ["Ilhak LEE", "LEE, Ilhak"], ["Dae Kyun KIM", "KIM, Dae Kyun"], ["Youn-suck KOH", "KOH, Youn-suck"], ["WEN-YU HU", "HU, WEN-YU"], ["CHIN-HUNG SUN", "SUN, CHIN-HUNG"],
+    ["SMITH J", "SMITH, J"],
+    // Particles in capitals
+    ["Miriam Di Nunzio", "Di Nunzio, Miriam"], ["Toon Van Gorp", "Van Gorp, Toon"], ["Aziza Al Rawahi", "Al Rawahi, Aziza"],
+    // Names that only look like particles
+    ["Pham Van Quyet", "Quyet, Pham Van"], ["Hung Van Nguyen", "Nguyen, Hung Van"], ["Dong Bin Lee", "Lee, Dong Bin"], ["Jong Do Seo", "Seo, Jong Do"],
+    ["Talha bin Sarwar", "bin Sarwar, Talha"],
+    // Two family names joined
+    ["José Ortega y Gasset", "Ortega y Gasset, José"], ["Ana Mara de Oliveira e Silva", "de Oliveira e Silva, Ana Mara"], ["Ralph E Horne", "Horne, Ralph E"],
+    // People, not groups
+    ["Jan in 't Veld", "Veld, Jan in 't"], ["Phan The Duy", "Duy, Phan The"],
+    // Groups
+    ["on behalf of the COACT group", "on behalf of the COACT group"], ["Undiagnosed Diseases Network", "Undiagnosed Diseases Network"],
+  ];
+  for (const [name, ris] of cases) assert.equal(surnameFirst(name), ris, name);
+  assert.equal(givenFirst("LEE, Ilhak"), "Ilhak LEE");
+  assert.equal(givenFirst("Nguyen, Hung Van"), "Hung Van Nguyen");
+});
+
 test("a citation's names are turned round only when the family name can be told apart again", () => {
   assert.equal(givenFirst("Haak, Laurel L."), "Laurel L. Haak");
   assert.equal(givenFirst("van Beethoven, Ludwig"), "Ludwig van Beethoven");
