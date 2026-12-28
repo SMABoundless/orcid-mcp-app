@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { describeCredentials, errorMessage, OrcidError, QueryError, readFailure, retryWait, throttle } from "../server/services/client.js";
-import { asciiWord, baseKey, bibtexKeys, dedupe, joinNames, protectCase, texEscape, toBibtex, toRis } from "../server/services/export.js";
+import { asciiWord, baseKey, bibtexKeys, dedupe, joinNames, bibtexVerbatim, protectCase, texEscape, toBibtex, toRis } from "../server/services/export.js";
 import { bibtexName, givenFirst, splitName, surnameFirst } from "../server/services/names.js";
 import { fuzzyDate, organization, organizationUrl, stampDate, text, webUrl } from "../server/services/fields.js";
 import { fundingsOf } from "../server/services/funding.js";
@@ -965,4 +965,19 @@ test("a brace without its partner cannot break the BibTeX file", () => {
   const bib = toBibtex([{ ...ARTICLE, title: "Best-evidence {Ministry of Education, 2004) suggests", abstract: "An abstract with a stray } brace.", container: "Journal {X" }, ARTICLE]);
   assert.ok(bracesBalance(bib), "every brace in the file has its partner");
   assert.ok(bib.includes("title = {Best-evidence \\textbraceleft{}Ministry of Education, 2004) suggests},"));
+});
+
+test("a DOI or an address is written as it stands, except a brace without its partner", () => {
+  // LaTeX packages read these fields as they are, so "_", "%", "#" and "&" must not gain a backslash
+  assert.equal(bibtexVerbatim("10.1007/978-3-030-12345-6_7"), "10.1007/978-3-030-12345-6_7");
+  assert.equal(bibtexVerbatim("https://example.org/a_b?x=1&y=50%25#top"), "https://example.org/a_b?x=1&y=50%25#top");
+  assert.equal(bibtexVerbatim("10.1000/a{b}c"), "10.1000/a{b}c");
+  // BibTeX counts the braces all the same; one with no partner is written the way a web address writes it
+  assert.equal(bibtexVerbatim("10.1000/a{b"), "10.1000/a%7Bb");
+  assert.equal(bibtexVerbatim("10.1000/a}b{c"), "10.1000/a%7Db%7Bc");
+  const bib = toBibtex([{ ...ARTICLE, doi: "10.1000/a{b_c", url: "https://example.org/x}y_z" }, ARTICLE]);
+  assert.ok(bracesBalance(bib), "every brace in the file has its partner");
+  assert.ok(bib.includes("  doi = {10.1000/a%7Bb_c},"));
+  assert.ok(bib.includes("  url = {https://example.org/x%7Dy_z},"));
+  assert.ok(toBibtex([ARTICLE]).includes("  doi = {10.1087/20120404},"), "an ordinary DOI is unchanged");
 });
