@@ -946,3 +946,23 @@ test("the startup log says whether OpenAlex has a key or is off, and never what 
   assert.equal(openalexOff({ OPENALEX: "on" }), false);
   assert.equal(openalexOff({}), false);
 });
+
+/** BibTeX's own count: every brace, whatever stands before it. True when none closes early and none is left open. */
+function bracesBalance(text: string): boolean {
+  let depth = 0;
+  for (const c of text) {
+    if (c === "{") depth++;
+    else if (c === "}" && --depth < 0) return false;
+  }
+  return depth === 0;
+}
+
+test("a brace without its partner cannot break the BibTeX file", () => {
+  assert.equal(texEscape("evidence {Ministry, 2004) shows"), "evidence \\textbraceleft{}Ministry, 2004) shows");
+  assert.equal(texEscape("a } b { c"), "a \\textbraceright{} b \\textbraceleft{} c");
+  assert.equal(texEscape("{a {b} c"), "\\textbraceleft{}a \\{b\\} c");
+  assert.equal(texEscape("paired {x} stay"), "paired \\{x\\} stay");
+  const bib = toBibtex([{ ...ARTICLE, title: "Best-evidence {Ministry of Education, 2004) suggests", abstract: "An abstract with a stray } brace.", container: "Journal {X" }, ARTICLE]);
+  assert.ok(bracesBalance(bib), "every brace in the file has its partner");
+  assert.ok(bib.includes("title = {Best-evidence \\textbraceleft{}Ministry of Education, 2004) suggests},"));
+});

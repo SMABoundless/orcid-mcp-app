@@ -165,9 +165,27 @@ const LETTERS: Record<string, string> = {
   "–": "--", "—": "---", "“": "``", "”": "''", "‘": "`", "’": "'",
 };
 
-/** Text for a BibTeX value: LaTeX's special characters escaped, accented letters as commands. */
+/**
+ * The braces in a text that have no partner. BibTeX counts braces even after
+ * a backslash, so "\{" on its own would leave the field open, and "\}"
+ * would close it early: either way the rest of the file is misread.
+ */
+function loneBraces(chars: string[]): Set<number> {
+  const lone = new Set<number>();
+  const open: number[] = [];
+  chars.forEach((c, i) => {
+    if (c === "{") open.push(i);
+    else if (c === "}" && open.pop() === undefined) lone.add(i);
+  });
+  for (const i of open) lone.add(i);
+  return lone;
+}
+const LONE_BRACE: Record<string, string> = { "{": "\\textbraceleft{}", "}": "\\textbraceright{}" };
+
+/** Text for a BibTeX value: LaTeX's special characters escaped, accented letters as commands, a brace with no partner as a command. */
 export function texEscape(value: string): string {
   const chars = [...value.normalize("NFD")];
+  const lone = loneBraces(chars);
   let out = "";
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
@@ -182,7 +200,7 @@ export function texEscape(value: string): string {
       continue;
     }
     // Other characters go back to their composed form (the decomposition above split some that have no mark command)
-    out += BIBTEX_ESCAPES[ch] ?? LETTERS[ch] ?? ch;
+    out += lone.has(i) ? LONE_BRACE[ch] : (BIBTEX_ESCAPES[ch] ?? LETTERS[ch] ?? ch);
   }
   return out.normalize("NFC");
 }
