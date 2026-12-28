@@ -205,6 +205,19 @@ export function texEscape(value: string): string {
   return out.normalize("NFC");
 }
 
+/**
+ * A DOI or an address for a BibTeX field. LaTeX packages read these fields as
+ * they stand, so nothing in them is escaped. BibTeX still counts their braces,
+ * though, and one with no partner would leave the field open or close it early.
+ * Such a brace is written as %7B or %7D, the way a web address writes a brace,
+ * so a link made from the field still leads to the same place.
+ */
+export function bibtexVerbatim(value: string): string {
+  const chars = [...value];
+  const lone = loneBraces(chars);
+  return chars.map((c, i) => (lone.has(i) ? (c === "{" ? "%7B" : "%7D") : c)).join("");
+}
+
 /** Words of a title that LaTeX styles must not lower-case: acronyms and words with a capital after the first letter (DNA, mRNA, COVID-19, iPhone). */
 export function protectCase(title: string): string {
   return title.replace(/(?<![{\\\w])([A-Za-z]*[A-Z][A-Za-z]*[A-Z0-9][\w-]*|[a-z]+[A-Z][\w-]*)/g, "{$1}");
@@ -265,9 +278,10 @@ export function toBibtex(works: WorkOutput[], includeAbstracts = true, taken: st
   return works
     .map((w, i) => {
       const type = BIBTEX_TYPES[w.type] ?? "misc";
-      // "raw" values are written as they are: numbers, addresses, and names already escaped
-      const fields: [string, string, "text" | "raw" | "title"][] = [];
-      const add = (name: string, value: string | null | undefined, kind: "text" | "raw" | "title" = "text") => {
+      // "raw" values are written as they are: numbers, and names already escaped.
+      // "verbatim" ones are DOIs and addresses: not escaped, but kept from unbalancing the file's braces
+      const fields: [string, string, "text" | "raw" | "verbatim" | "title"][] = [];
+      const add = (name: string, value: string | null | undefined, kind: "text" | "raw" | "verbatim" | "title" = "text") => {
         if (value && value.trim()) fields.push([name, value.trim(), kind]);
       };
       add("title", fullTitle(w), "title");
@@ -286,13 +300,13 @@ export function toBibtex(works: WorkOutput[], includeAbstracts = true, taken: st
       else add("publisher", w.publisher);
       add("issn", idsOf(w, "issn").join(", "));
       add("isbn", idsOf(w, "isbn").join(", "));
-      add("doi", w.doi ?? undefined, "raw");
-      add("url", w.url ?? undefined, "raw");
+      add("doi", w.doi ?? undefined, "verbatim");
+      add("url", w.url ?? undefined, "verbatim");
       if (includeAbstracts) add("abstract", w.abstract);
       if (type === "misc" && w.type !== "other") add("note", w.type_label);
       const lines = [`@${type}{${keys[i]},`];
       for (const [name, value, kind] of fields) {
-        const body = kind === "raw" ? value : kind === "title" ? protectCase(texEscape(value)) : texEscape(value);
+        const body = kind === "raw" ? value : kind === "verbatim" ? bibtexVerbatim(value) : kind === "title" ? protectCase(texEscape(value)) : texEscape(value);
         lines.push(`  ${name} = {${body}},`);
       }
       lines.push("}");
