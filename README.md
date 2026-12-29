@@ -81,7 +81,7 @@ npm install
 npm run build
 ```
 
-That builds the latest code on `main`. For a fixed version, check out a release before `npm install`, e.g. `git checkout v0.8.2`; the [releases](https://github.com/SMABoundless/orcid-mcp-app/releases) list what changed in each.
+That builds the latest code on `main`. For a fixed version, check out a release before `npm install`, e.g. `git checkout v0.8.3`; the [releases](https://github.com/SMABoundless/orcid-mcp-app/releases) list what changed in each.
 
 ## Use with Claude Desktop
 
