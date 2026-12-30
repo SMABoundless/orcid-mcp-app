@@ -52,17 +52,21 @@ interface Reply {
 /** One request to OpenAlex. Any failure becomes SourceUnavailable, saying why in words. */
 async function openalexGet(path: string, params: Record<string, string>): Promise<Reply> {
   let resp: Response;
+  let body: string;
   try {
     resp = await fetch(address(path, params, true), { headers: { Accept: "application/json", "User-Agent": userAgent() }, signal: AbortSignal.timeout(OPENALEX_TIMEOUT_MS) });
+    // Read here, because the connection can also fail partway through the reply
+    body = await resp.text();
   } catch (e) {
     const inner = e instanceof Error && e.cause instanceof Error ? e.cause.message : e instanceof Error ? e.message : String(e);
     throw new SourceUnavailable(`OpenAlex could not be reached (${inner || "no reason given"}).`);
   }
-  const body = await resp.text();
   let data: Raw = {};
   try {
     data = obj(JSON.parse(body));
   } catch {
+    // Taken as an empty reply, a page sent in place of the JSON would read as "nobody found"
+    if (resp.ok) throw new SourceUnavailable("OpenAlex sent a reply that could not be read.");
     // An error page; the status says enough
   }
   if (!resp.ok) {
